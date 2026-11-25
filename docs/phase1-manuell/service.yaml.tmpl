@@ -1,0 +1,129 @@
+# Cloud Run service "weldall" with the Cloud SQL Auth Proxy as sidecar.
+# Weldall reaches Cloud SQL at 127.0.0.1:5432 without a password; the proxy logs
+# in as the service account weldall-run (automatic IAM database authentication).
+#
+# Rendered by 07-deploy.sh with envsubst (only PROJECT, PROJECT_NUMBER, REGION
+# and WELDALL_VERSION are substituted) into service.yaml, then deployed with
+# "gcloud run services replace".
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: weldall
+  annotations:
+    run.googleapis.com/ingress: all
+spec:
+  template:
+    metadata:
+      annotations:
+        # Exactly one Weldall instance (docs: "Why exactly one Weldall container").
+        autoscaling.knative.dev/maxScale: "1"
+        # Start weldall only after cloud-sql-proxy passed its startup probe, so the
+        # entrypoint's "prisma migrate deploy" finds the database listener.
+        run.googleapis.com/container-dependencies: '{"weldall":["cloud-sql-proxy"]}'
+    spec:
+      serviceAccountName: weldall-run@${PROJECT}.iam.gserviceaccount.com
+      containers:
+        # Ingress container: the only one that declares a port.
+        - name: weldall
+          image: docker.io/seibertgroup/weldall:${WELDALL_VERSION}
+          ports:
+            - name: http1
+              containerPort: 3000
+          env:
+            - name: WELDALL_ISSUER
+              value: https://weldall-${PROJECT_NUMBER}.${REGION}.run.app
+            # No password: the proxy authenticates as weldall-run. "@" in the user
+            # name is percent-encoded. sslmode=disable: the hop to the local proxy
+            # is plain TCP inside the instance; the proxy encrypts to Cloud SQL (TLS 1.3).
+            - name: POSTGRES_URL
+              value: postgresql://weldall-run%40${PROJECT}.iam@127.0.0.1:5432/weldall?sslmode=disable
+            - name: BETTER_AUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: weldall-better-auth-secret
+                  key: latest
+            - name: WELDALL_SETUP_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: weldall-setup-token
+                  key: latest
+            - name: WELDALL_CREDENTIAL_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: weldall-credential-encryption-key
+                  key: latest
+            - name: WELDALL_CONNECTOR_KEK
+              valueFrom:
+                secretKeyRef:
+                  name: weldall-connector-kek
+                  key: latest
+            - name: WELDALL_SIGNING_PRIVATE_JWK
+              valueFrom:
+                secretKeyRef:
+                  name: weldall-signing-private-jwk
+                  key: latest
+            - name: WELDALL_SIGNING_PUBLIC_JWK
+              valueFrom:
+                secretKeyRef:
+                  name: weldall-signing-public-jwk
+                  key: latest
+            - name: WELDALL_SIGNING_KID
+              valueFrom:
+                secretKeyRef:
+                  name: weldall-signing-kid
+                  key: latest
+          # The first start runs all migrations before the server listens:
+          # 48 x 5 s = 4 minutes (as in the first Cloud Run test run).
+          startupProbe:
+            httpGet:
+              path: /.well-known/openid-configuration
+              port: 3000
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 48
+          # Same liveness probe as in the guide (google-cloud.mdx, step 6).
+          livenessProbe:
+            httpGet:
+              path: /.well-known/openid-configuration
+              port: 3000
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+        # Sidecar: Cloud SQL Auth Proxy v2, pinned version (released 2026-11-11).
+        - name: cloud-sql-proxy
+          image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.28.0
+          args:
+            # Log in to Postgres as the identity of the service account.
+            - --auto-iam-authn
+            # Postgres listener on 127.0.0.1:5432 (127.0.0.1 is the default --address).
+            - --port=5432
+            # /startup, /readiness, /liveness on --http-address:--http-port.
+            - --health-check
+            - --http-address=0.0.0.0
+            - --http-port=9090
+            # Recommended by the proxy for Cloud Run, where CPU is throttled
+            # outside of requests and a background refresh may not run.
+            - --lazy-refresh
+            # Log lines as Cloud Logging LogEntry JSON.
+            - --structured-logs
+            # Keep accepting/finishing for a while after SIGTERM so the shutdown
+            # of weldall does not lose its database connections first.
+            - --max-sigterm-delay=10s
+            # Default true; needs roles/monitoring.metricWriter, otherwise one warning.
+            - --enable-builtin-metrics=false
+            - ${PROJECT}:${REGION}:weldall-db
+          startupProbe:
+            httpGet:
+              path: /startup
+              port: 9090
+            periodSeconds: 1
+            timeoutSeconds: 1
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /liveness
+              port: 9090
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3

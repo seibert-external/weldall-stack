@@ -1,0 +1,51 @@
+# Weldall auf Google Cloud mit Terraform
+
+Baut Weldall im Google-Cloud-Projekt eines Kunden auf: Cloud Run, Cloud SQL für PostgreSQL ohne Datenbankpasswort, Secret Manager und ein Load Balancer mit eigener Domain. Entstanden für INV-132 („Run Weldall at the customer"), Pilot ist PAYBACK.
+
+**Stand: Zwischenstand.** Aufbau von null, eigene Domain, Abbau und Neuaufbau sind in einer Referenzumgebung durchgespielt. Der Durchlauf mit Upgrade und Rollback läuft noch; sein Protokoll in `docs/protokolle/phase4-durchlauf.md` ist deshalb unvollständig. Der Login mit Entra ID (INV-134) ist noch nicht getestet.
+
+## Aufbau des Repos
+
+| Pfad | Inhalt |
+|---|---|
+| `terraform/google-cloud/` | Das Terraform-Modul mit eigener, ausführlicher README (englisch) und drei Skripten |
+| `environment/` | Eine Umgebung, die das Modul einbindet. Hier werden die Werte eingetragen |
+| `docs/PLAN.md` | Der Plan mit Phasen und offenen Entscheidungen |
+| `docs/protokolle/` | Was in der Referenzumgebung tatsächlich gelaufen ist, mit Dauer und Stolpersteinen |
+| `docs/phase1-manuell/` | Der erste Aufbau von Hand mit `gcloud`, vor dem Modul. Nur noch zum Nachlesen |
+
+## Werte eintragen: eine Datei
+
+Alle Werte einer Umgebung stehen in `environment/terraform.tfvars`:
+
+```sh
+cd environment
+cp terraform.tfvars.example terraform.tfvars
+```
+
+Die Vorlage erklärt jeden Wert. Die Datei enthält kein Secret und wird nicht eingecheckt. Terraform liest sie, und `./run.sh` reicht Projekt, Region, Instanz und Domain daraus an die Skripte des Moduls weiter. So muss nichts doppelt eingetragen werden.
+
+## Ablauf
+
+Voraussetzungen und Hintergründe stehen in `terraform/google-cloud/README.md`. Die Kurzfassung, alles im Ordner `environment/`:
+
+1. `./run.sh bootstrap` legt einmalig den Bucket für den Terraform-State an (`PROJEKT-tfstate`).
+2. `./run.sh init`
+3. `terraform apply` mit `deploy_services = false`: Datenbank, Service Accounts, leere Secrets und bei gesetzter Domain die IP-Adresse entstehen. Die IP steht danach im Output `lb_ip_address` und geht an das Team, das den DNS-Eintrag setzt.
+4. `./run.sh secrets` erzeugt die Secret-Werte direkt im Secret Manager. Sie stehen nie im Terraform-State.
+5. `./run.sh grant` gibt dem Datenbanknutzer von Weldall einmalig die Rechte für die Migrationen. Auch dieser Schritt kommt ohne Passwort aus.
+6. `deploy_services = true` in `terraform.tfvars`, dann `terraform apply`: Weldall startet.
+7. `./run.sh verify` prüft das Ergebnis.
+8. Den Discovery Proxy (`deploy_discovery_proxy = true`) erst einschalten, wenn der DNS-Eintrag auflöst.
+
+Die Reihenfolge ist wichtig: Startet Weldall vor Schritt 5, bleibt eine fehlgeschlagene Migration stehen und blockiert jeden weiteren Start.
+
+`./run.sh` ist bisher nur im Trockenlauf geprüft (`DRY_RUN=1`). Die Skripte, die es aufruft, und das Modul sind in der Referenzumgebung mehrfach echt gelaufen, dort aber direkt aufgerufen.
+
+## Was die Protokolle an Kontonamen zeigen
+
+In den Protokollen steht `ADMIN_ACCOUNT` für das Google-Konto der Person, die die Schritte ausgeführt hat. Die Projekt-ID `weldall-reference` und die Testadresse unter `sslip.io` gehören zur Referenzumgebung von Seibert, nicht zu einem Kunden.
+
+## Offen
+
+Die Tabelle „Offene Entscheidungen" in `docs/PLAN.md` nennt, was noch mit dem Kunden zu klären ist, unter anderem private IP für Cloud SQL, Images direkt von Docker Hub oder gespiegelt, und wer Updates einspielt.

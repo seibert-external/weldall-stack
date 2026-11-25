@@ -1,0 +1,38 @@
+# The one place for the values of an environment.
+#
+#   cp terraform.tfvars.example terraform.tfvars
+#
+# terraform.tfvars is read by Terraform and by ./run.sh (which passes project, region,
+# instance and domain to the module's scripts). It holds no secret and is not committed.
+
+# Google Cloud project that runs Weldall, and the region of Cloud Run and Cloud SQL.
+project = "your-project-id"
+region  = "europe-west3"
+
+# Public host name of Weldall, without https://. It becomes the issuer and cannot be
+# changed later without consequences, see the module README, "Own domain".
+# Remove the line to use the run.app URL of Cloud Run instead.
+domain = "weldall.example.com"
+
+# Image versions on Docker Hub, always a full X.Y.Z tag.
+weldall_version   = "0.9.1"
+proxy_version     = "0.1.1"
+sql_proxy_version = "2.28.0"
+
+# Stage switch: false builds everything except the services. Set it to true only after
+# ./run.sh secrets and ./run.sh grant have run, see README.
+deploy_services = false
+
+# Discovery proxy. With an own domain, enable it only once the DNS record resolves.
+deploy_discovery_proxy = false
+
+# Database.
+instance_name = "weldall-db"
+db_tier       = "db-custom-1-3840" # db-f1-micro only for tests
+
+# true protects the database and the address against deletion. Use false only for
+# environments that are destroyed and rebuilt on purpose.
+deletion_protection = true
+
+# Writes who ran the database grant and every database login to the audit log.
+sql_data_access_logs = true

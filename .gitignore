@@ -1,0 +1,9 @@
+# Values of a concrete environment and Terraform working files
+environment/terraform.tfvars
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.plan
+crash.log
+.DS_Store
