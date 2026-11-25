@@ -141,3 +141,118 @@ Referenz: `terraform.tfvars` jetzt `deploy_services = true`, `weldall_version = 
 - Discovery Proxy 0.1.1: <https://weldall-discovery-proxy-131403813695.europe-west3.run.app>, Revision `weldall-discovery-proxy-00001-k7s`, Upstream die Domain.
 - Instanz `weldall-db` (`db-f1-micro`, Backups an, Deletion Protection aus), 22 Migrationen.
 - State in `gs://weldall-reference-tfstate/weldall`, `terraform plan` leer. Wegwerf-Service `proxy-probe-nodns` gelöscht.
+
+## Teil B: Upgrade 0.8.0 → 0.9.0 und Rollback mit Backup
+
+Datum: 2026-11-25, 13:42 bis 14:20 MEZ (Log-Zeitstempel und Zeiten in den Tabellen UTC, also MEZ − 1 h). Projekt `weldall-reference`, Region `europe-west3`, gcloud 594.0.1, Terraform 1.5.7. Weldall **0.8.0** (22 Migrationen) → **0.9.0** (23, neu `0022_client_policy`: `ALTER TABLE "GroupScopeAssignment" ADD COLUMN "policy" JSONB; ALTER TABLE "CliSettings" ADD COLUMN "policy" JSONB;`) → **0.8.0**. Auth Proxy 2.28.0, Discovery Proxy 0.1.1, CLI 0.23.0. Backup `1795610086482` (ON_DEMAND, Start 12:34:46, Ende 12:35:47 UTC), vom Hauptagenten angelegt. Markierungen der Nutzerin: Scope `rollback-test:all` (angelegt 12:33:25, vor dem Backup) und `rollback-test:nach-backup` (12:40:36, nach dem Backup).
+
+Erreichbarkeit gemessen mit einem Skript, das jede Sekunde `/.well-known/openid-configuration` (ohne Datenbank) und `/setup` (liest aus der Datenbank, nur GET) abruft.
+
+**Ergebnis:** Das Upgrade lief ohne Ausfall, mit genau einer neuen Migration. Der Rollback hat funktioniert: Per SELECT belegt stehen nach dem Restore 22 Migrationen in `_prisma_migrations`, die beiden `policy`-Spalten aus `0022` fehlen, `rollback-test:all` ist da, `rollback-test:nach-backup` ist weg. Der Verdacht zur Reihenfolge hat sich bestätigt. Die im README beschriebene Reihenfolge (erst Restore, dann altes Image) ist auf Cloud Run unsicher; richtig ist: altes Image ausrollen, dann Restore, dann Neustart. Das README ist korrigiert. Die Weldall-Doku hat denselben Punkt (Liste unten).
+
+### Ablauf
+
+| Zeit (UTC) | Schritt | Dauer | Ausfall | Ergebnis (beobachtet) |
+|---|---|---|---|---|
+| 12:42–12:45 | Ausgangszustand | – | – | Revision `weldall-00001-7k2` (0.8.0), `verify.sh` bestanden, `/setup` → `307` nach `/login`, `terraform plan` leer, CLI-Lesebefehle ok |
+| 12:46:21–12:46:44 | `weldall_version = "0.9.0"`, `terraform apply` | 23 s | **keiner** (0 von ca. 60 Abrufen fehlgeschlagen) | Revision `weldall-00002-r2c`; `23 migrations found`, nur `Applying migration 0022_client_policy`, `All migrations have been successfully applied.`, Server gestartet |
+| 12:47–12:49 | Prüfung nach dem Upgrade | – | – | `verify.sh` bestanden, `/setup` → `307`, CLI ok, `terraform plan` leer |
+| 12:50:06–12:50:20 | SELECT vor dem Restore (Data-API-Weg) | 14 s | – | 23 Migrationen, `policy` in `CliSettings`, `GroupScopeAssignment` (und `OauthClient`, aus einer älteren Migration), beide Markierungs-Scopes |
+| 12:52:02–12:52:25 | `weldall_version = "0.8.0"`, `terraform apply` | 23 s | **keiner** | Revision `weldall-00003-mkq`: `22 migrations found`, `No pending migrations to apply.` auf dem 0.9.0-Schema, ohne Warnung; 0.9.0-Instanz um 12:52:24 beendet, danach kein einziger Log-Eintrag mehr in `weldall-00002-r2c` |
+| 12:53:25–13:09:25 | `gcloud sql backups restore 1795610086482 …` | **16 min** (Operation `RESTORE_VOLUME` 12:53:26–13:09:18) | Datenbank-Seiten **12:54:17–13:07:51, ca. 13,5 min** (`/setup` 500); Discovery-Dokument durchgehend 200 | `rc=0`; PostgreSQL-Start laut `pg_postmaster_start_time()` 13:06:45 |
+| 13:09:30 | Prüfung der Instanz | – | – | Einstellungen gleich wie vorher (bis auf `settingsVersion`/`etag`), Nutzer nur `postgres` und `weldall-run@…iam`, Data API gesperrt |
+| 13:10 | `verify.sh` gegen `weldall-00003-mkq` | – | – | **FAILED**: `P1001` und ERROR-Einträge aus dem Restore-Fenster im Log dieser Revision |
+| 13:11:10–13:12:01 | Neustart: `gcloud run services update --update-labels restart=…`, dann `terraform apply` (entfernt das Label) | 51 s | **keiner** | Revisionen `weldall-00004-24x` und `weldall-00005-9wf`; 00005: `22 migrations found`, `No pending migrations to apply.`, `Weldall server initialized` |
+| 13:12–13:14 | `verify.sh` (mit `--grant-audit`), `terraform plan`, SELECT nach dem Restore, CLI | – | – | alles bestanden (Einzelheiten unten) |
+
+Gesamtausfall des Rollbacks für Nutzerinnen (Login, Administration, CLI): ca. 13,5 min, nur während des Restores.
+
+Eine Monitor-Lücke um 13:16:07–13:17:35 (ein `000`, dann 88 s keine Zeile) hat keinen Gegenpart im Request-Log von Cloud Run; vermutet: Netz bzw. Ruhezustand auf dem Rechner des Agenten, nicht der Server.
+
+### Reihenfolge beim Rollback: Verdacht bestätigt
+
+Beobachtet:
+- Cloud Run skaliert die Revision auf null und startet sie bei Bedarf neu: `weldall-00001-7k2` meldete am 25.11. zwischen 08:04 und 11:56 UTC **acht** Starts, jeder mit `prisma migrate deploy` (`22 migrations found`, `No pending migrations to apply.`).
+- Auf die öffentliche IP kommen laufend fremde Anfragen, z. B. ein Scanner von `94.102.49.190` um 12:43 (`/`, `/login`, `/robots.txt`, `/.well-known/security.txt`).
+- 0.8.0 startet auf dem 0.9.0-Schema ohne Warnung mit `No pending migrations to apply.`. Das Log einer Revision sieht deshalb vor und nach dem Restore gleich aus und belegt den Rollback nicht.
+- Die Instanz, die den Restore überlebt hat, wurde nicht neu gestartet. Sie hat sich nach dem Restore von selbst wieder verbunden (Proxy: `failed to connect to instance` bis 13:07, dann `Accepted connection`; Weldall: `57P01 terminating connection due to administrator command`, dann `P1001`).
+- Nach dem Wechsel auf 0.8.0 lief in der 0.9.0-Revision keine einzige Instanz mehr an (0 Log-Einträge nach 12:52:30).
+
+Daraus geschlossen (vermutet, weil absichtlich nicht ausprobiert): Mit der Reihenfolge aus README und Doku (erst Restore, dann altes Image) wäre jeder Start der 0.9.0-Revision zwischen dem Ende des Restores und dem Deploy von 0.8.0 eine erneute Anwendung von `0022`. Ein Start ist in diesem Fenster wahrscheinlich, denn eine Instanz, die während des Restores läuft, bleibt bestehen und verbindet sich neu; startet sie während des Restores neu, scheitert `migrate deploy` mit `P1001`, Cloud Run versucht es weiter, und der erste Start nach dem Restore wendet `0022` an. Eine noch laufende 0.9.0-Instanz würde außerdem 0.9.0-Code auf dem 0.8.0-Schema ausführen. Danach liefe 0.8.0 doch auf dem neuen Schema, und nur ein SELECT würde es zeigen.
+
+Gewählte Reihenfolge und Begründung:
+1. **Erst 0.8.0 ausrollen.** 0.8.0 kennt `0022` nicht und kann es nicht anwenden; jede spätere Instanz ist 0.8.0. Preis: 0.8.0 läuft rund 1 min auf dem neueren Schema (hier harmlos, nur zusätzliche nullable Spalten; in anderen Versionen kann das Fehler geben, die Schreibvorgänge verwirft der Restore ohnehin).
+2. **Dann Restore.**
+3. **Dann Neustart** (neue Revision), damit 0.8.0 einmal frisch gegen die zurückgespielte Datenbank startet und das Log der geprüften Revision sauber ist.
+
+Alternative, nicht getestet: den Service vor dem Restore stilllegen (z. B. `allUsers`-Invoker entfernen oder manuelle Skalierung auf 0). Beides weicht vom Terraform-Stand ab und braucht einen weiteren Schritt; der Weg über "altes Image zuerst" bleibt vollständig in Terraform.
+
+### Prüfungen nach dem Rollback
+
+- **Schema (beobachtet, starker Beleg, SELECT über die Data API):** `_prisma_migrations` hat 22 Zeilen, letzte `0021_iac_secret_primitives` (fertig 08:04:05, also aus dem ursprünglichen Aufbau), 0 abgebrochene oder zurückgerollte; `0022_client_policy` fehlt. `information_schema.columns` zeigt `policy` nur noch in `OauthClient`, nicht mehr in `CliSettings` und `GroupScopeAssignment`. Vorher (12:50) waren es 23 Zeilen und drei Tabellen. Schwächerer Zusatzbeleg: Log von `weldall-00005-9wf` mit `22 migrations found` und `No pending migrations to apply.` (zeigt allein nichts, siehe oben).
+- **Daten (beobachtet, SELECT):** `rollback-test:all` (createdAt 12:33:25) vorhanden, `rollback-test:nach-backup` weg. `/setup` leitet nach `/login` um, die Installation ist also erhalten.
+- **IAM-Datenbankzugang (beobachtet):** Weldall startet und liest als `weldall-run@…iam`; `has_database_privilege … CREATE` und `has_schema_privilege … CREATE` beide `true`, Eigentümer von `_prisma_migrations` weiterhin `weldall-run@weldall-reference.iam`. `POSTGRES_URL` ohne Passwort, Nutzer nur `postgres` und `weldall-run@weldall-reference.iam`, Data API `DISALLOW_DATA_API`.
+- **Instanz nach dem Restore (beobachtet):** `gcloud sql instances describe` vor und nach dem Restore gleich bis auf `settingsVersion` und `etag`; `terraform plan` leer.
+- **`verify.sh` (beobachtet):** gegen die Revision, die den Restore überlebt hat, FAILED (P1001 und ERROR); gegen `weldall-00005-9wf` bestanden, mit `--grant-audit`.
+- **`terraform plan`:** leer nach dem Upgrade, nach dem Restore-und-Neustart und am Ende.
+
+### SELECT-Zugriff über die Data API (zweimal, 12:50 und 13:13 UTC)
+
+Skript nach dem Muster von `grant-database.sh` im Scratchpad der Sitzung (nicht dauerhaft): Data API erlauben, die Ausführende als temporären IAM-Datenbanknutzer mit **nur `pg_read_all_data`** (statt `cloudsqlsuperuser`) anlegen, nur SELECT ausführen, Nutzer löschen und Data API wieder sperren (per `trap`, auch bei Fehlern). Beide Läufe sauber aufgeräumt (danach geprüft: nur `postgres` und `weldall-run@…iam`, `DISALLOW_DATA_API`). Keine schreibenden SQL-Befehle, keine Rechte für `weldall-run` geändert. Die Läufe stehen im Data-Access-Audit-Log unter der Identität der Ausführenden (`users.create`, `executeSql`, `users.delete`). Beobachtet: Cloud SQL erlaubt `--database-roles pg_read_all_data` für einen IAM-Nutzer; das reicht für alle Abfragen hier.
+
+### CLI-Sitzung der Nutzerin
+
+- Vor dem Upgrade (beobachtet): `whoami`, `status`, `scopes` ok; die Übersicht (`weldall` ohne Unterbefehl) zeigte **diesmal Name und E-Mail**, nicht "Not signed in" wie beim Hauptagenten zuvor.
+- Mit Server 0.9.0 (beobachtet): alles ok, Übersicht mit Name und E-Mail.
+- Nach Restore und Rollback (beobachtet): `whoami`, `status`, `scopes` und Übersicht funktionieren weiter, ohne Fehler und ohne neuen Login. Die Aufrufe kamen beim Server an (`/api/auth/oauth2/userinfo` 200, `/api/me/*` 200 in `weldall-00005-9wf`).
+- Warum (beobachtet + geschlossen): Der einzige Token-Abruf der CLI war um 12:34:35 (`POST /api/auth/oauth2/token`, Login), also **vor** dem Start des Backups um 12:34:46. Seitdem gab es keinen Refresh. Die Token stehen damit in der zurückgespielten Datenbank.
+- Vermutet, nicht getestet: Hätte die CLI zwischen Backup und Restore ein Token erneuert, fehlte das rotierte Refresh-Token in der Datenbank, und die Sitzung bräuchte einen neuen `weldall login`.
+- Nebenbefund Versionsverträglichkeit (beobachtet): CLI 0.23.0 ruft `/api/me/policy` ab; Server 0.9.0 antwortet 200, Server 0.8.0 `404`, und die CLI zeigt trotzdem alles an.
+
+### Stolpersteine
+
+1. **Reihenfolge Restore/Image** (siehe oben, Verdacht bestätigt).
+2. **`verify.sh` scheitert nach dem Restore an der überlebenden Revision** (beobachtet). Das ist richtig so, denn das Log enthält echte Datenbankfehler; deshalb der Neustart-Schritt im README. Skript unverändert.
+3. **Restore dauert lange**: 16 min für eine fast leere Datenbank auf `db-f1-micro`, davon ca. 13,5 min nicht erreichbar. Die Datenbank war schon um 13:07:51 wieder da, die Operation meldete erst 13:09:18 `DONE`.
+4. **Die Revision läuft nach dem Restore ohne Neustart weiter** (beobachtet). Ohne erzwungenen Neustart gäbe es keinen Start von 0.8.0 gegen die zurückgespielte Datenbank.
+5. **Gleichzeitiger Betrieb beim Upgrade** (beobachtet): 0.9.0 wendete `0022` um 12:46:31.6 an, 0.8.0 beantwortete noch bis 12:46:37.9 Anfragen auf dem neuen Schema und wurde um 12:46:43 beendet. Das entspricht dem Hinweis "Platforms that start the new version before stopping the old one run two processes" in `docker.mdx`.
+6. Der Neustart über ein Label erzeugt zwei Revisionen (gcloud, dann Terraform). Der `apply` entfernte auch `goog-terraform-provisioned` aus den Template-Labels, die gcloud mitkopiert hatte; `plan` war danach leer.
+
+### Änderungen am README (Modul und Skripte unverändert)
+
+1. **Upgrade:** Absatz, dass das Upgrade auf Cloud Run ohne Ausfall läuft und alte und neue Version einige Sekunden gleichzeitig laufen, die alte schon auf dem migrierten Schema. Grund: beobachtet.
+2. **Rollback:** neu geschrieben, Reihenfolge jetzt (1) altes Image mit `terraform apply`, (2) Restore, (3) Neustart über Label plus `terraform apply`, (4) `verify.sh` und `plan`. Mit Begründung, warum nicht zuerst zurückgespielt werden darf (Start bei Bedarf, Migrationen bei jedem Start, laufende Anfragen); gemessene Dauer und Ausfall; was während des Restores erreichbar bleibt; dass der Restore Einstellungen, Nutzer und Grant behält; dass das Log den Rollback nicht belegt, und wie man das Schema lesend prüft (Data API mit `pg_read_all_data`); Verhalten der CLI-Sitzungen. Grund: Verdacht bestätigt, Rest beobachtet.
+
+README weiter englisch, ohne Projekt-ID, Beispiel-Domain `weldall.example.com` (per grep geprüft). Referenz: `terraform.tfvars` steht wieder auf `weldall_version = "0.8.0"`.
+
+### Für die Weldall-Doku (nicht geändert, nur beschrieben)
+
+1. **`google-cloud.mdx`, Schritt 10:** "Restore the backup from step 9, then start the previous image" ist auf Cloud Run unsicher. Ändern in: zuerst `gcloud run deploy … --image …:${WELDALL_VERSION}` (die ältere Version migriert nichts), dann `gcloud sql backups restore …`, dann einen Neustart erzwingen (z. B. `gcloud run services update weldall --update-labels restart=$(date +%s)`), dann die Prüfungen aus Schritt 7. Begründung wie oben (Start bei Bedarf, `migrate deploy` bei jedem Start). Ergänzen: Dauer (Größenordnung 15 min auch bei kleiner Datenbank); `/.well-known/*` und JWKS bleiben erreichbar, Logins und CLI nicht; das Log belegt den Rollback nicht.
+2. **`docker.mdx`, "Upgrades and rollbacks":** "restore the database backup … **and** start the older image" nennt keine Reihenfolge. Für Docker eindeutig machen: den Weldall-Container **vor** dem Restore stoppen (oder durch das ältere Image ersetzen), dann zurückspielen, dann das ältere Image starten. Mit `restart: unless-stopped` oder einem Orchestrator startet ein laufengelassener neuerer Container nach dem Verbindungsabbruch sonst neu und migriert erneut (vermutet für Docker, auf Cloud Run beobachtet, dass Instanzen ständig neu starten).
+3. **`docker.mdx`, "Why exactly one Weldall container":** Ergänzen, dass beim Wechsel die ältere Version einige Sekunden auf dem schon migrierten Schema weiterläuft (beobachtet auf Cloud Run).
+4. **Beide:** Hinweis, dass CLI-Sitzungen und andere Token, die nach dem Backup ausgegeben oder erneuert wurden, nach dem Restore ungültig sein können (vermutet; beobachtet nur: eine vor dem Backup begonnene, nicht erneuerte Sitzung läuft weiter).
+
+### Befunde aus dem Installer-Lauf der Nutzerin (vom Hauptagenten gemeldet, nicht von mir geprüft)
+
+- (a) Mit Google als Identity Provider scheitert `client_secret_basic` immer: Die OAuth-Bibliothek prozentkodiert `-` und `.` in der Client-ID für Basic-Auth, Googles Token-Endpunkt dekodiert das nicht ("The OAuth client was not found."). `client_secret_post` funktioniert.
+- (b) Der Installer von 0.8.0 nennt bei fehlgeschlagenem Test-Login weder auf der Seite noch im Log einen Grund.
+- (c) Zustimmungsbildschirm "Intern" führte zu `Error 403: org_internal`; "Extern" im Teststatus mit Testnutzer ging.
+- (d) Ein erster Versuch scheiterte mit `invalid_discovery`; Ursache nicht gesichert (vermutet: unsichtbares Zeichen im Issuer-Feld, das der Server nicht kürzt).
+- (e) CLI 0.23.0 gegen Server 0.8.0: Der Login meldet die Konto-ID statt des Namens, die Übersicht zeigt "Not signed in", obwohl `whoami`, `status` und `scopes` funktionieren. (Ergänzung aus Teil B, beobachtet: um 12:44 zeigte die Übersicht gegen 0.8.0 Name und E-Mail. Der Fehler tritt also nicht immer auf; vermutet: er hängt an einem Cache-Zustand der CLI direkt nach dem Login.)
+
+### Was nicht geprüft wurde
+
+- Die unsichere Reihenfolge selbst (Restore zuerst) wurde absichtlich nicht ausgeführt; dass 0.9.0 dann `0022` erneut anwendet, ist geschlossen, nicht beobachtet.
+- Stilllegen des Service als Alternative.
+- CLI-Sitzung mit Token-Refresh zwischen Backup und Restore; Browser-Sitzung der Nutzerin.
+- Rollback mit einer Migration, die Spalten entfernt oder ändert (hier nur nullable Spalten hinzugefügt).
+- Restore-Dauer bei größerer Datenbank oder anderem Tier.
+- Docker-Weg aus `docker.mdx`.
+
+### Zustand am Ende
+
+- Weldall **0.8.0** auf dem zurückgespielten Stand, Revision `weldall-00005-9wf` mit 100 % Traffic; `/setup` → `/login`. Ältere Revisionen `00001` bis `00004` ohne Traffic.
+- Datenbank auf dem Stand des Backups `1795610086482` (22 Migrationen); Backup unverändert vorhanden.
+- Data API gesperrt, Nutzer nur `postgres` und `weldall-run@weldall-reference.iam`, kein temporärer Nutzer.
+- `terraform.tfvars`: `weldall_version = "0.8.0"`; `terraform plan` leer.
+- Discovery Proxy unverändert (0.1.1).

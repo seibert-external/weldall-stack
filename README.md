@@ -2,7 +2,9 @@
 
 Baut Weldall im Google-Cloud-Projekt eines Kunden auf: Cloud Run, Cloud SQL für PostgreSQL ohne Datenbankpasswort, Secret Manager und ein Load Balancer mit eigener Domain. Entstanden für INV-132 („Run Weldall at the customer"), Pilot ist PAYBACK.
 
-**Stand: Zwischenstand.** Aufbau von null, eigene Domain, Abbau und Neuaufbau sind in einer Referenzumgebung durchgespielt. Der Durchlauf mit Upgrade und Rollback läuft noch; sein Protokoll in `docs/protokolle/phase4-durchlauf.md` ist deshalb unvollständig. Der Login mit Entra ID (INV-134) ist noch nicht getestet.
+**Stand: Zwischenstand.** In einer Referenzumgebung durchgespielt sind Aufbau von null, eigene Domain, Abbau und Neuaufbau, Installer mit Google als Identity Provider, CLI-Login, Backup, Upgrade von 0.8.0 auf 0.9.0 und Rollback. Das Protokoll steht in `docs/protokolle/phase4-durchlauf.md`. Noch offen: der Login mit Entra ID (INV-134, noch nicht veröffentlicht), die Übernahme der Befunde in die Weldall-Doku und der Update-Weg.
+
+Wichtigster Befund aus dem Durchlauf: Beim Rollback zuerst das alte Image ausrollen und erst dann das Backup zurückspielen. In der umgekehrten Reihenfolge kann die neue Version beim nächsten Start ihre Migration wieder auf die zurückgespielte Datenbank anwenden. Details im Abschnitt „Rollback" der Modul-README.
 
 ## Aufbau des Repos
 

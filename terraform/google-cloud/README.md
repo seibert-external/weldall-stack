@@ -263,21 +263,37 @@ The load balancer adds an hourly charge for its two forwarding rules (HTTPS and 
 2. Set `weldall_version` to the new `X.Y.Z` and run `terraform apply`. Only the image of the `weldall` container changes; Cloud Run creates a new revision, which applies the new migrations on start.
 3. Run `verify.sh`. The log of the new revision shows only the new migrations, `All migrations have been successfully applied.`, then the server start.
 
+Cloud Run starts the new revision before it stops the old one, so an upgrade causes no downtime. For a few seconds both versions run: the old one keeps answering requests on the already migrated schema until the new revision has passed its startup probe and receives the traffic.
+
 Upgrade the Auth Proxy (`sql_proxy_version`) and the discovery proxy (`proxy_version`) the same way. They store nothing, so no backup is needed for them.
 
 ## Rollback
 
-Starting the previous image alone is not enough: the older version starts without a warning and reports `No pending migrations to apply.`, while the database keeps the schema of the newer version.
+Starting the previous image alone is not enough: the older version starts without a warning and reports `No pending migrations to apply.`, while the database keeps the schema of the newer version. A rollback therefore needs the backup from before the upgrade **and** the previous image, in this order:
 
-1. Restore the backup from before the upgrade. This replaces the whole instance with the state of the backup; everything written after the backup is lost, and the database is unavailable for several minutes:
+1. **Deploy the previous version first.** Set `weldall_version` back to the previous `X.Y.Z` and run `terraform apply`. The older version does not know the newer migrations, so it applies nothing; it starts on the newer schema and reports `No pending migrations to apply.`. Cloud Run then stops the newer revision and never starts it again, because it receives no traffic.
+
+   Do not restore first. Weldall applies its migrations on every start, and Cloud Run starts instances on demand: after scaling to zero, the next request starts a new one, and requests arrive all the time (browsers, the CLI, resource servers, and internet scanners on a public address). As long as the newer version serves the traffic, any start after the restore applies the newer migrations again, and the older version then runs on the newer schema after all.
+2. **Restore the backup.** This replaces the whole instance with the state of the backup; everything written after the backup is lost:
 
    ```sh
    gcloud sql backups restore BACKUP_ID --restore-instance "$INSTANCE" \
      --backup-instance "$INSTANCE" --project "$PROJECT"
    ```
 
-2. Set `weldall_version` back to the previous version and run `terraform apply`.
-3. Run `verify.sh`.
+   In a test with a small database on `db-f1-micro`, the operation took 16 minutes, and the database was unreachable for about 13.5 of them. Plan a maintenance window. Meanwhile, pages and API calls that need the database answer `500` (logins, administration, the CLI); `/.well-known/*` and `/api/oauth/jwks` keep answering, so resource servers can still verify assertions issued before. The restore keeps the instance settings, the database users and the grant.
+3. **Restart Weldall**, so that the older version starts once against the restored database. The running instance reconnects by itself, but the log of its revision now contains `P1001` and errors from the restore, and `verify.sh` rightly fails on it. Force a new revision and let Terraform remove the label again (one more revision, see [Troubleshooting](#troubleshooting)):
+
+   ```sh
+   gcloud run services update weldall --region "$REGION" --project "$PROJECT" --update-labels restart="$(date +%s)"
+   terraform apply
+   ```
+
+4. Run `verify.sh` (the log of the new revision shows the previous number of migrations and `No pending migrations to apply.`), then `terraform plan`, which must be empty.
+
+The log alone cannot prove the rollback: the older version reports `No pending migrations to apply.` on the newer schema as well. To check the schema, count the rows in `_prisma_migrations` with a read-only SQL session, e.g. the Data API path of `grant-database.sh` with a temporary user that has only `pg_read_all_data`, and remove the user and disallow the Data API afterwards.
+
+CLI sessions that were started before the backup and not refreshed after it keep working. (A refresh between backup and restore was not tested; the rotated refresh token would be missing in the restored database, so a new `weldall login` is probably needed then.)
 
 Do not roll back by sending traffic to an older Cloud Run revision: that reactivates the old image without restoring the database, and the next `terraform apply` would undo it anyway.
 
