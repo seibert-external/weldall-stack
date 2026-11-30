@@ -25,7 +25,7 @@ resource "google_cloud_run_v2_service" "weldall" {
     # Ingress container: the only one that declares a port.
     containers {
       name  = "weldall"
-      image = "docker.io/seibertgroup/weldall:${var.weldall_version}"
+      image = "${var.weldall_image}:${var.weldall_version}"
 
       # Start only after cloud-sql-proxy passed its startup probe, so that the
       # entrypoint's "prisma migrate deploy" finds the database listener.

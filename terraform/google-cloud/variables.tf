@@ -31,6 +31,12 @@ variable "weldall_version" {
   }
 }
 
+variable "weldall_image" {
+  description = "Image repository of Weldall, without tag. Override it with an Artifact Registry remote repository for Docker Hub (e.g. europe-west3-docker.pkg.dev/PROJECT/dockerhub/seibertgroup/weldall) if Cloud Run reports the tag as not found on mirror.gcr.io."
+  type        = string
+  default     = "docker.io/seibertgroup/weldall"
+}
+
 variable "sql_proxy_version" {
   description = "Tag of gcr.io/cloud-sql-connectors/cloud-sql-proxy (v2), a full X.Y.Z version."
   type        = string

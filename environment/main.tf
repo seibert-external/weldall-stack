@@ -21,6 +21,7 @@ module "weldall" {
   region                 = var.region
   deploy_services        = var.deploy_services
   weldall_version        = var.weldall_version
+  weldall_image          = var.weldall_image
   sql_proxy_version      = var.sql_proxy_version
   deploy_discovery_proxy = var.deploy_discovery_proxy
   proxy_version          = var.proxy_version
@@ -35,6 +36,10 @@ variable "project" { type = string }
 variable "region" { type = string }
 variable "deploy_services" { type = bool }
 variable "weldall_version" { type = string }
+variable "weldall_image" {
+  type    = string
+  default = "docker.io/seibertgroup/weldall"
+}
 variable "sql_proxy_version" { type = string }
 variable "deploy_discovery_proxy" { type = bool }
 variable "proxy_version" { type = string }

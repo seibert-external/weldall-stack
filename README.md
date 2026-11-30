@@ -2,9 +2,11 @@
 
 Baut Weldall im Google-Cloud-Projekt eines Kunden auf: Cloud Run, Cloud SQL für PostgreSQL ohne Datenbankpasswort, Secret Manager und ein Load Balancer mit eigener Domain. Entstanden für INV-132 („Run Weldall at the customer"), Pilot ist PAYBACK.
 
-**Stand: Zwischenstand.** In einer Referenzumgebung durchgespielt sind Aufbau von null, eigene Domain, Abbau und Neuaufbau, Installer mit Google als Identity Provider, CLI-Login, Backup, Upgrade von 0.8.0 auf 0.9.0 und Rollback. Das Protokoll steht in `docs/protokolle/phase4-durchlauf.md`. Noch offen: der Login mit Entra ID (INV-134, noch nicht veröffentlicht), die Übernahme der Befunde in die Weldall-Doku und der Update-Weg.
+**Stand: Zwischenstand (2026-11-30).** In einer Referenzumgebung durchgespielt sind Aufbau von null, eigene Domain, Abbau und Neuaufbau, Installer mit Google als Identity Provider, CLI-Login, Backup, Upgrade von 0.8.0 auf 0.9.0 und Rollback (`docs/protokolle/phase4-durchlauf.md`). Mit 0.11.0 außerdem Neuaufbau und Login mit Microsoft Entra ID: Installer, erster Administrator, CLI-Login und Einschränkung auf E-Mail-Domains (`docs/protokolle/phase6-entra.md`). Noch offen: die Übernahme der Befunde in die Weldall-Doku und der Update-Weg.
 
 Wichtigster Befund aus dem Durchlauf: Beim Rollback zuerst das alte Image ausrollen und erst dann das Backup zurückspielen. In der umgekehrten Reihenfolge kann die neue Version beim nächsten Start ihre Migration wieder auf die zurückgespielte Datenbank anwenden. Details im Abschnitt „Rollback" der Modul-README.
+
+Befund aus dem Neuaufbau mit 0.11.0: Cloud Run bekam die am selben Tag veröffentlichte Version über Googles Docker-Hub-Spiegel `mirror.gcr.io` nicht („not found"), auch nicht nach mehreren Versuchen; 0.10.0 ebenso, 0.9.0 dagegen schon. Die Ursache ist nicht geklärt. Über ein Artifact-Registry-Remote-Repository für Docker Hub ging es sofort. Das Modul hat dafür die Variable `weldall_image`; ohne sie zieht es wie bisher von Docker Hub. Details im Troubleshooting der Modul-README.
 
 ## Aufbau des Repos
 

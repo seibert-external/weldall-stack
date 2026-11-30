@@ -19,6 +19,11 @@ weldall_version   = "0.9.1"
 proxy_version     = "0.1.1"
 sql_proxy_version = "2.28.0"
 
+# Repository of the Weldall image, without tag. Leave it out to pull from Docker Hub.
+# Set it to an Artifact Registry remote repository for Docker Hub if Cloud Run reports
+# the tag as not found on mirror.gcr.io, see the module README, "Troubleshooting".
+# weldall_image = "europe-west3-docker.pkg.dev/your-project-id/dockerhub/seibertgroup/weldall"
+
 # Stage switch: false builds everything except the services. Set it to true only after
 # ./run.sh secrets and ./run.sh grant have run, see README.
 deploy_services = false

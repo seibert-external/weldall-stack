@@ -41,6 +41,7 @@ module "weldall" {
   project                = "your-project-id"
   region                 = "europe-west3"
   weldall_version        = "0.9.0"
+  # weldall_image        = "europe-west3-docker.pkg.dev/your-project-id/dockerhub/seibertgroup/weldall" # optional, see "Image source"
   deploy_services        = false # stage 1; true from stage 2 on
   deploy_discovery_proxy = true
   proxy_version          = "0.1.1"
@@ -54,6 +55,10 @@ output "weldall" {
 ```
 
 All inputs are in [`variables.tf`](variables.tf), all outputs in [`outputs.tf`](outputs.tf).
+
+## Image source
+
+`weldall_image` is the repository of the Weldall image without tag; the module appends `:${weldall_version}`. The default `docker.io/seibertgroup/weldall` pulls from Docker Hub, which Cloud Run does through Google's mirror `mirror.gcr.io`. Set it to an Artifact Registry remote repository for Docker Hub when the mirror does not deliver a tag (see [Troubleshooting](#troubleshooting)) or when images must not come from Docker Hub directly. The Cloud SQL Auth Proxy and the discovery proxy images are not affected by this variable.
 
 ## Why the setup has two stages
 
@@ -322,7 +327,17 @@ What to know when you rebuild with the same names:
   ```
 
   The label change only forces a new revision. Run `terraform apply` afterwards; it removes the label again (one more revision), and `terraform plan` is empty after that.
-- **Stage 2 fails with `Image 'mirror.gcr.io/seibertgroup/weldall:X.Y.Z' not found`** although the tag exists on Docker Hub: Cloud Run pulls Docker Hub images through its mirror, and this error can be transient. No container started, so no migration ran. Terraform marks the service as tainted and replaces it on the next `terraform apply`. With `deletion_protection = true`, Terraform refuses to delete the tainted service; set it to `false` for that one apply (the service holds no data) and back to `true` afterwards. If the error persists, check that the tag exists for `linux/amd64`.
+- **Stage 2 fails with `Image 'mirror.gcr.io/seibertgroup/weldall:X.Y.Z' not found`** although the tag exists on Docker Hub: Cloud Run pulls Docker Hub images through Google's mirror `mirror.gcr.io`. No container started, so no migration ran. Terraform marks the service as tainted and replaces it on the next `terraform apply`. With `deletion_protection = true`, Terraform refuses to delete the tainted service; set it to `false` for that one apply (the service holds no data) and back to `true` afterwards. Check that the tag exists for `linux/amd64`.
+
+  A second apply is not always enough. In one test the error was transient (0.8.0, second apply succeeded). In another, on the day 0.11.0 was released, four applies over eight minutes failed with the same error; test services showed that 0.10.0 and 0.11.0 were "not found" through the mirror while 0.9.0 and `nginx:1.27` were pulled. The cause is not known; presumably it affects every new tag that Cloud Run has not pulled before (not verified). What worked was an Artifact Registry remote repository for Docker Hub in the project:
+
+  ```sh
+  gcloud services enable artifactregistry.googleapis.com --project "$PROJECT"
+  gcloud artifacts repositories create dockerhub --project "$PROJECT" --location "$REGION" \
+    --repository-format docker --mode remote-repository --remote-docker-repo DOCKER-HUB
+  ```
+
+  Then set `weldall_image = "REGION-docker.pkg.dev/PROJECT/dockerhub/seibertgroup/weldall"` and apply. The revision got the same digest as the Docker Hub tag. In the test, Cloud Run pulled from the repository without any additional role being granted (repository in the same project as the service). The repository is not managed by this module and survives `terraform destroy`. (The flags `--mode remote-repository --remote-docker-repo DOCKER-HUB` and the location are from the test log; the full command line was not recorded and is assembled from `gcloud artifacts repositories create --help`.)
 - **Proxy log shows `403` or `failed to get instance`:** the roles of `weldall-run` are not effective yet. Wait a few minutes and create a new revision.
 - **`password authentication failed` for `weldall-run@PROJECT.iam`:** check the instance flag `cloudsql.iam_authentication`, the role `roles/cloudsql.instanceUser` and the user name in `POSTGRES_URL`. Do not add a password.
 - **`grant-database.sh` reports that your database user already exists:** an earlier run did not clean up. Delete the user with `gcloud sql users delete EMAIL --instance "$INSTANCE"` and run the script again.
@@ -334,6 +349,6 @@ What to know when you rebuild with the same names:
 - **Cloud Armor, CDN, IPv6, a domain for the discovery proxy, or a load balancer you operate yourself.** With `domain`, the module builds exactly one IPv4 load balancer for Weldall; without it, Weldall uses its `run.app` URL.
 - **Private IP, VPC, Private Service Connect.** The Auth Proxy connects to the public IP of the instance over TLS 1.3, without authorized networks. Note that the Auth Proxy does not work with context-aware access combined with IAM database authentication.
 - **High availability.** Weldall runs as exactly one instance (part of the replay protection lives in process memory), and the instance uses zonal availability.
-- **Pin the Weldall image by digest or mirror it.** Cloud Run pulls the public Docker Hub image and pins its digest per revision.
+- **Pin the Weldall image by digest or manage a mirror.** Cloud Run pulls the image and pins its digest per revision. By default it pulls the public Docker Hub image; `weldall_image` can point to a registry you operate, such as an Artifact Registry remote repository, which you create outside this module.
 - **Grant `cloudsqlsuperuser` to the Weldall database user.** It owns only what its migrations create.
 - **Back up beyond Cloud SQL's automated backups,** or export data before destroy.

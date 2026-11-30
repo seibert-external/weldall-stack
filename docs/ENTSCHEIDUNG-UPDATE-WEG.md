@@ -1,6 +1,6 @@
 # Entscheidungsvorlage: Wie kommen Updates zum Kunden?
 
-Für INV-132. Stand: 2026-11-25. Grundlage sind die Durchläufe in der Referenzumgebung (`docs/protokolle/`).
+Für INV-132. Stand: 2026-11-30. Grundlage sind die Durchläufe in der Referenzumgebung (`docs/protokolle/`).
 
 ## Die Frage
 
@@ -53,7 +53,7 @@ Was wir dafür zusagen müssten:
 | Frage | Warum sie wichtig ist |
 |---|---|
 | Wer spielt Updates ein, und wer entscheidet über einen Rückweg? | Bestimmt Zugriffe und Verantwortung |
-| Darf Cloud Run Images direkt von Docker Hub ziehen, oder müssen sie in eine eigene Registry gespiegelt werden? | Im Test fand Googles Spiegel für Docker Hub ein Image einmal kurz nicht; der zweite Versuch ging. Mit eigener Registry kommt beim Update ein Schritt dazu |
+| Darf Cloud Run Images direkt von Docker Hub ziehen, oder sollen sie über eine eigene Registry kommen? | Cloud Run zieht Docker-Hub-Images über Googles Spiegel `mirror.gcr.io`. Am Veröffentlichungstag von 0.11.0 lieferte der Spiegel die neuen Tags 0.10.0 und 0.11.0 nicht („not found", vier Versuche über acht Minuten), ältere Tags schon; Ursache nicht geklärt. Über ein Artifact-Registry-Remote-Repository für Docker Hub im Projekt ging es sofort (Modulvariable `weldall_image`). Vermutet: Ohne eigene Registry kann das bei jedem Update wieder auftreten. Ein Update über das Remote-Repository ist noch nicht getestet |
 | Braucht die Datenbank eine private IP? | Das Modul nutzt heute die öffentliche IP mit verschlüsselter Verbindung über den Auth Proxy. Eine private IP verlangt ein VPC und ist nicht getestet |
 | Gibt es Vorgaben zu Context-Aware Access? | Laut Google verträgt sich der Auth Proxy mit IAM-Anmeldung nicht damit. Nicht getestet |
 | Wie soll der Kunde von neuen Versionen erfahren? | Release Notes, Mail an das Plattform-Team oder ein anderer Weg |
@@ -66,7 +66,6 @@ Was wir dafür zusagen müssten:
 - Ein Rückweg nach einer Migration, die Spalten entfernt oder ändert. Im Test kamen nur Spalten hinzu.
 - Der Rückweg bei einer größeren Datenbank. Die Dauer des Restores hängt vermutlich von der Größe ab.
 - Sitzungen, die zwischen Backup und Rückweg erneuert wurden. Vermutlich müssen sich diese Nutzer neu anmelden.
-- Der Login mit Entra ID (INV-134), weil er noch nicht veröffentlicht ist.
 
 ## Unabhängig vom Update-Weg offen
 
