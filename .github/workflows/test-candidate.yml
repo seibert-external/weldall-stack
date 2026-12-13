@@ -102,5 +102,6 @@ jobs:
       - name: Tear down
         if: always()
         run: |
-          [ -d .terraform ] || exit 0
+          # Written only by a successful init; without it there is no state to destroy.
+          [ -f .terraform/terraform.tfstate ] || exit 0
           terraform destroy -input=false -auto-approve
