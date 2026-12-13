@@ -15,7 +15,7 @@ It creates:
 | Database | `weldall` |
 | Database user | `weldall-run@PROJECT.iam`, type `CLOUD_IAM_SERVICE_ACCOUNT`, no database role |
 | Service accounts | `weldall-run` with `roles/cloudsql.client` and `roles/cloudsql.instanceUser`; `weldall-proxy-run` (no role) when the discovery proxy is deployed |
-| Secrets | seven `weldall-*` secrets, replicated only in `region`, readable only by `weldall-run` |
+| Secrets | seven `weldall-*` secrets, plus `weldall-install-oidc-client-secret` while `install` is set, replicated only in `region`, readable only by `weldall-run` |
 | Cloud Run service `weldall` | Weldall plus the Auth Proxy sidecar, Weldall starts after the proxy passed its startup probe, at most one instance, public |
 | Cloud Run service `weldall-discovery-proxy` | optional, for resource servers that cannot reach Weldall directly (page "Discovery proxy" in the Weldall docs) |
 | Audit configuration | optional Data Access audit logs (`DATA_WRITE`) for Cloud SQL |
@@ -36,11 +36,11 @@ Terraform authenticates with Application Default Credentials (`gcloud auth appli
 
 ```hcl
 module "weldall" {
-  source = "./google-cloud" # path or Git URL of this module
+  source = "../weldall-server" # path or Git URL of this module
 
   project                = "your-project-id"
   region                 = "europe-west3"
-  weldall_version        = "0.9.0"
+  weldall_version        = "0.18.0"
   # weldall_image        = "europe-west3-docker.pkg.dev/your-project-id/dockerhub/seibertgroup/weldall" # optional, see "Image source"
   deploy_services        = false # stage 1; true from stage 2 on
   deploy_discovery_proxy = true
@@ -80,12 +80,12 @@ PROJECT=your-project-id
 REGION=europe-west3
 INSTANCE=weldall-db          # the module's instance_name
 PROJECT_NUMBER=$(gcloud projects describe "$PROJECT" --format="value(projectNumber)")
-SCRIPTS=path/to/google-cloud/scripts
+SCRIPTS=path/to/weldall-server/scripts
 ```
 
 ### 0. Bootstrap: state bucket
 
-Create a bucket for the Terraform state once, in the same project, with versioning, uniform bucket-level access and public access prevention. Bucket names are global; pick another name if this one is taken. The bucket is not managed by the module and survives `terraform destroy`.
+Create a bucket for the Terraform state once (in the same project for a test; in production in a project that app deploys cannot reach), with versioning, uniform bucket-level access and public access prevention. Bucket names are global; pick another name if this one is taken. The bucket is not managed by the module and survives `terraform destroy`.
 
 ```sh
 gcloud storage buckets create "gs://${PROJECT}-tfstate" --project "$PROJECT" \
@@ -168,14 +168,14 @@ Leave out `--proxy-url` without the discovery proxy and `--grant-audit` without 
 - with an own domain: HTTP redirects to HTTPS, and the `run.app` URL answers `404` or `403` from the internet,
 - in the log of the latest revision: the proxy is ready before the migrations start, all migrations are applied, the server started, and there is no `P1001`, `P3009`, `P3018` or `permission denied` (Weldall's log lines carry no severity, so a severity filter alone misses them),
 - `POSTGRES_URL` without password, and no secret that holds a database URL,
-- only `postgres` and `weldall-run@PROJECT.iam` as database users (the temporary user is gone), Data API disallowed,
+- only `postgres`, `weldall-run@PROJECT.iam` and those passed with `--db-user` as database users (the temporary user is gone), Data API disallowed,
 - optionally the discovery proxy, and an `ExecuteSql` entry with the identity of the person who ran the grant in the Data Access audit log since the current instance was created (audit logs belong to the project and outlive a deleted instance of the same name).
 
 With Data Access logs on, the audit log shows the whole grant under the identity of the person who ran it (`cloudsql.users.create`, `cloudsql.instances.executeSql`, `cloudsql.instances.login`, `cloudsql.users.delete`), and every database login of Weldall as `cloudsql.instances.login` by `weldall-run@PROJECT.iam.gserviceaccount.com`. The log does not contain the SQL text.
 
 Finally `terraform plan` must report no changes.
 
-Then open the issuer URL and run the installer as described in the Weldall docs. Copy the setup token without printing it, e.g. on macOS:
+Then open the issuer URL and run the installer as described in the Weldall docs, or let Weldall install itself from the `install` variable (see the variable's description). Copy the setup token without printing it, e.g. on macOS:
 
 ```sh
 gcloud secrets versions access latest --secret weldall-setup-token --project "$PROJECT" | pbcopy
@@ -337,7 +337,14 @@ What to know when you rebuild with the same names:
     --repository-format docker --mode remote-repository --remote-docker-repo DOCKER-HUB
   ```
 
-  Then set `weldall_image = "REGION-docker.pkg.dev/PROJECT/dockerhub/seibertgroup/weldall"` and apply. The revision got the same digest as the Docker Hub tag. In the test, Cloud Run pulled from the repository without any additional role being granted (repository in the same project as the service). The repository is not managed by this module and survives `terraform destroy`. (The flags `--mode remote-repository --remote-docker-repo DOCKER-HUB` and the location are from the test log; the full command line was not recorded and is assembled from `gcloud artifacts repositories create --help`.)
+  Then set `weldall_image = "REGION-docker.pkg.dev/PROJECT/dockerhub/seibertgroup/weldall"` and apply. The revision got the same digest as the Docker Hub tag. In the test, Cloud Run pulled from the repository without any additional role being granted (repository in the same project as the service). The repository is not managed by this module and survives `terraform destroy`.
+
+  On an upgrade the same error leaves the old revision serving, and a second `terraform apply` reports no changes because the service already names the new tag. Force a new revision with the same image, then apply once more to remove the metadata `gcloud` adds. For 0.12.0 this worked a few minutes after the failed apply:
+
+  ```sh
+  gcloud run services update weldall --region "$REGION" --project "$PROJECT" \
+    --container weldall --image docker.io/seibertgroup/weldall:X.Y.Z
+  ```
 - **Proxy log shows `403` or `failed to get instance`:** the roles of `weldall-run` are not effective yet. Wait a few minutes and create a new revision.
 - **`password authentication failed` for `weldall-run@PROJECT.iam`:** check the instance flag `cloudsql.iam_authentication`, the role `roles/cloudsql.instanceUser` and the user name in `POSTGRES_URL`. Do not add a password.
 - **`grant-database.sh` reports that your database user already exists:** an earlier run did not clean up. Delete the user with `gcloud sql users delete EMAIL --instance "$INSTANCE"` and run the script again.

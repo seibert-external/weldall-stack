@@ -59,6 +59,6 @@ output "discovery_proxy_service_account" {
 }
 
 output "secret_ids" {
-  description = "Secret Manager secrets that scripts/generate-secrets.sh fills."
+  description = "Weldall's Secret Manager secrets. generate-secrets.sh fills the seven fixed ones; weldall-install-oidc-client-secret (only while install is set) is added by hand."
   value       = sort(values(local.secrets))
 }

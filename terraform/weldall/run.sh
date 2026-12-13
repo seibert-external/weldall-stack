@@ -16,7 +16,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 tfvars=terraform.tfvars
-scripts=../terraform/google-cloud/scripts
+scripts=../weldall-server/scripts
 
 if [ ! -f "$tfvars" ]; then
   echo "Missing $tfvars. Copy terraform.tfvars.example and fill it in." >&2

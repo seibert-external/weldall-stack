@@ -16,7 +16,7 @@ locals {
 
   # The secrets Weldall reads. Terraform creates them without a version;
   # scripts/generate-secrets.sh adds the values directly in Secret Manager.
-  secrets = {
+  secrets = merge({
     BETTER_AUTH_SECRET                = "weldall-better-auth-secret"
     WELDALL_SETUP_TOKEN               = "weldall-setup-token"
     WELDALL_CREDENTIAL_ENCRYPTION_KEY = "weldall-credential-encryption-key"
@@ -24,7 +24,9 @@ locals {
     WELDALL_SIGNING_PRIVATE_JWK       = "weldall-signing-private-jwk"
     WELDALL_SIGNING_PUBLIC_JWK        = "weldall-signing-public-jwk"
     WELDALL_SIGNING_KID               = "weldall-signing-kid"
-  }
+    }, var.install == null ? {} : {
+    WELDALL_INSTALL_OIDC_CLIENT_SECRET = "weldall-install-oidc-client-secret"
+  })
 }
 
 resource "google_project_service" "this" {

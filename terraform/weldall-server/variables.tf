@@ -129,3 +129,18 @@ variable "sql_data_access_logs" {
   type        = bool
   default     = false
 }
+
+variable "install" {
+  description = <<-EOT
+    First installation without the browser form (Weldall 0.13.0 or newer). The client secret
+    goes into the secret weldall-install-oidc-client-secret by hand before the first start.
+    Set back to null after the installation: this removes the variables and the secret.
+  EOT
+  type = object({
+    admin_email           = string
+    oidc_issuer           = string
+    oidc_client_id        = string
+    allowed_email_domains = optional(list(string), [])
+  })
+  default = null
+}

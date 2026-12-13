@@ -9,21 +9,22 @@
 #     P3018 or "permission denied" (Weldall's own log lines carry no severity, so a
 #     severity filter alone does not catch them),
 #   - POSTGRES_URL has no password and no secret holds a database URL,
-#   - the instance has only the IAM user of weldall-run and postgres as database users,
+#   - the instance has only the IAM user of weldall-run, postgres and the users passed
+#     with --db-user (e.g. the model app's) as database users,
 #     and the Data API is disallowed,
 #   - optionally the discovery proxy and the audit trail of the grant.
 #
 # Usage: verify.sh --project PROJECT_ID --region REGION --instance INSTANCE
-#                  [--issuer URL] [--proxy-url URL] [--grant-audit]
+#                  [--issuer URL] [--proxy-url URL] [--grant-audit] [--db-user NAME ...]
 # Needs: gcloud, curl, jq.
 set -euo pipefail
 
 usage() {
-  echo "Usage: $0 --project PROJECT_ID --region REGION --instance INSTANCE [--issuer URL] [--proxy-url URL] [--grant-audit]" >&2
+  echo "Usage: $0 --project PROJECT_ID --region REGION --instance INSTANCE [--issuer URL] [--proxy-url URL] [--grant-audit] [--db-user NAME ...]" >&2
   exit 2
 }
 
-project="" region="" instance="" issuer="" proxy_url="" grant_audit=no
+project="" region="" instance="" issuer="" proxy_url="" grant_audit=no extra_users=""
 service=weldall
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -33,6 +34,7 @@ while [ $# -gt 0 ]; do
     --issuer) issuer="${2:-}"; shift 2 ;;
     --proxy-url) proxy_url="${2:-}"; shift 2 ;;
     --grant-audit) grant_audit=yes; shift ;;
+    --db-user) extra_users="${extra_users}${2:-}"$'\n'; shift 2 ;;
     *) usage ;;
   esac
 done
@@ -85,7 +87,8 @@ log=$(gcloud logging read "$filter" --project "$project" --order=asc --limit 100
   --format="value(timestamp,severity,labels.container_name,textPayload,jsonPayload.message)")
 printf '%s\n' "$log" | grep -E "ready for new connections|migrations found|Applying migration|successfully applied|No pending|Deployment initialization|server initialized|P1001|P3009|P3018|[Pp]ermission denied" || true
 
-first_ts() { printf '%s\n' "$log" | grep -F "$1" | head -1 | cut -f1; }
+# Here-strings: with pipefail, a pipe into a grep that stops early counts as "no match".
+first_ts() { grep -m1 -F "$1" <<< "$log" | cut -f1 || true; }
 proxy_ready=$(first_ts "ready for new connections")
 migrations=$(first_ts "migrations found")
 [ -n "$proxy_ready" ] || fail "no 'ready for new connections' from the proxy"
@@ -103,8 +106,12 @@ case "$log" in
   *) fail "neither 'All migrations have been successfully applied.' nor 'No pending migrations to apply.'" ;;
 esac
 case "$log" in *"Weldall server initialized"*) ;; *) fail "no 'Weldall server initialized'" ;; esac
-if printf '%s\n' "$log" | grep -qiE "P1001|P3009|P3018|permission denied"; then
-  fail "database error (P1001, P3009, P3018 or permission denied) in the log of ${revision}"
+# A query of its own: the log above holds only the first 1000 entries.
+pattern='"(?i)P1001|P3009|P3018|permission denied"'
+db_errors=$(gcloud logging read "${filter} AND (textPayload=~${pattern} OR jsonPayload.message=~${pattern})" \
+  --project "$project" --order=asc --limit 1 --format="value(timestamp)")
+if [ -n "$db_errors" ]; then
+  fail "database error (P1001, P3009, P3018 or permission denied) in the log of ${revision} at ${db_errors}"
 fi
 
 step "Log entries with severity ERROR or higher in ${revision} (expected: none)"
@@ -120,14 +127,16 @@ pg_url=$(printf '%s' "$service_json" | jq -r '.spec.template.spec.containers[] |
 echo "$pg_url"
 # user@host without ":password" in the authority part.
 [[ "$pg_url" =~ ^postgresql://[^:@/]+@127\.0\.0\.1:5432/ ]] || fail "POSTGRES_URL is not a plain variable without password"
-url_secrets=$(gcloud secrets list --project "$project" --format="value(name.basename())" | grep -iE "postgres|database|db-url" || true)
+secrets=$(gcloud secrets list --project "$project" --format="value(name.basename())")
+url_secrets=$(grep -iE "postgres|database|db-url" <<< "$secrets" || true)
 [ -z "$url_secrets" ] || fail "secret(s) that look like a database URL: ${url_secrets}"
 
-step "Database users (expected: postgres and weldall-run@${project}.iam only)"
+expected_users=$(printf 'postgres\nweldall-run@%s.iam\n%s' "$project" "$extra_users" | grep -v '^$' | sort | tr '\n' ' ')
+step "Database users (expected: ${expected_users})"
 db_users=$(gcloud sql users list --project "$project" --instance "$instance" --format="value(name,type)")
 printf '%s\n' "$db_users"
 names=$(printf '%s\n' "$db_users" | cut -f1 | sort | tr '\n' ' ')
-[ "$names" = "postgres weldall-run@${project}.iam " ] || fail "unexpected database users: ${names}"
+[ "$names" = "$expected_users" ] || fail "unexpected database users: ${names}"
 
 step "Data API (expected: DISALLOW_DATA_API)"
 data_api=$(gcloud sql instances describe "$instance" --project "$project" --format="value(settings.dataApiAccess)")
@@ -164,7 +173,7 @@ if [ "$grant_audit" = yes ]; then
     --project "$project" --order=asc --limit 100 --freshness=30d \
     --format="value(timestamp,protoPayload.authenticationInfo.principalEmail,protoPayload.methodName)")
   printf '%s\n' "$audit"
-  printf '%s\n' "$audit" | grep -qi "executesql" || fail "no ExecuteSql entry since the instance was created"
+  grep -qi "executesql" <<< "$audit" || fail "no ExecuteSql entry since the instance was created"
   step "Database logins of the Weldall service account since ${created} (count)"
   logins=$(gcloud logging read \
     "logName=\"projects/${project}/logs/cloudaudit.googleapis.com%2Fdata_access\" AND protoPayload.methodName=\"cloudsql.instances.login\" AND protoPayload.resourceName:\"instances/${instance}\" AND timestamp>=\"${created}\" AND protoPayload.authenticationInfo.principalEmail:\"weldall-run@\"" \
