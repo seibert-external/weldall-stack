@@ -14,6 +14,8 @@ latest=$(ls manifest/*.yaml | sort -V | tail -n 1)
 new=$(mktemp)
 cp "$latest" "$new"
 trap 'rm -f "$new"' EXIT
+# Notes belong to the step to one stack version and are written by hand.
+yq -i 'del(.["upgrade-notes"])' "$new"
 
 hub=https://hub.docker.com/v2/namespaces/seibertgroup/repositories
 semver='^[0-9]+\.[0-9]+\.[0-9]+$'
@@ -61,7 +63,7 @@ cli=$(npm view @weldall/cli version)
 [[ "$cli" =~ $semver ]] || { echo "unexpected CLI version: $cli" >&2; exit 1; }
 newer "$(yq .cli "$new")" "$cli" && CLI=$cli yq -i '.cli = strenv(CLI)' "$new"
 
-if cmp -s <(yq 'del(.stack)' "$latest") <(yq 'del(.stack)' "$new"); then
+if cmp -s <(yq 'del(.stack) | del(.["upgrade-notes"])' "$latest") <(yq 'del(.stack)' "$new"); then
   exit 0
 fi
 
