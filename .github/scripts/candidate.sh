@@ -14,7 +14,7 @@ latest=$(ls manifest/*.yaml | sort -V | tail -n 1)
 new=$(mktemp)
 cp "$latest" "$new"
 trap 'rm -f "$new"' EXIT
-# Notes belong to the step to one stack version and are written by hand.
+# Notes describe the upgrade to one stack version and are written by hand.
 yq -i 'del(.["upgrade-notes"])' "$new"
 
 hub=https://hub.docker.com/v2/namespaces/seibertgroup/repositories
