@@ -86,6 +86,27 @@ jobs:
             echo
           done
 
+      # Without a signed-in person: the protected routes refuse, and each part's OAuth
+      # metadata matches the resource the generated Weldall configuration registers.
+      - name: Wiring without login
+        run: |
+          stack=$(terraform output -json stack)
+          check() {
+            if [ "$2" != "$3" ]; then echo "FAIL $1: expected $3, got $2"; return 1; fi
+            echo "ok   $1: $2"
+          }
+          for part in registry model-app; do
+            config=$(jq -r --arg file "$part.yml" '.weldall_config[$file]' <<< "$stack" | yq -o json)
+            resource=$(jq -r '.resources[].resourceIdentifier' <<< "$config")
+            server=$(jq -r '.resources[].authorizationServer' <<< "$config")
+            metadata=$(curl -fsS "${server}/.well-known/oauth-protected-resource/api")
+            check "$part resource" "$(jq -r .resource <<< "$metadata")" "$resource"
+            check "$part authorization server" "$(jq -r '.authorization_servers | join(",")' <<< "$metadata")" "$server"
+            check "$part issuer" "$(curl -fsS "${server}/.well-known/oauth-authorization-server" | jq -r .issuer)" "$server"
+          done
+          check "model list without login" "$(curl -s -o /dev/null -w '%{http_code}' "$(jq -r .model_app_url <<< "$stack")/api/models")" 401
+          check "agents without login" "$(curl -s -o /dev/null -w '%{http_code}' "$(jq -r .registry_url <<< "$stack")/api/agents")" 401
+
       - name: Running digests match the manifest
         run: |
           for entry in weldall:weldall:weldall registry:weldall-registry:registry model-app:model-app:model-app; do
