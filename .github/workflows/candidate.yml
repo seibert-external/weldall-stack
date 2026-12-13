@@ -1,0 +1,58 @@
+name: Candidate manifest
+
+# Daily: when an image or the CLI has a new release, open a pull request with a candidate
+# manifest. Pull requests opened with GITHUB_TOKEN start no other workflow; the candidate
+# test is started by hand.
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Write candidate
+        id: candidate
+        run: |
+          file=$(.github/scripts/candidate.sh)
+          echo "file=${file}" >> "$GITHUB_OUTPUT"
+
+      - name: Open pull request
+        if: steps.candidate.outputs.file != ''
+        env:
+          FILE: ${{ steps.candidate.outputs.file }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          stack=$(yq .stack "$FILE")
+          # One branch per content: an unchanged candidate is not opened twice.
+          branch="candidate/${stack}-$(sha256sum "$FILE" | cut -c1-8)"
+          if [ -n "$(gh pr list --head "$branch" --state all --json number --jq '.[]')" ]; then
+            echo "pull request for ${branch} exists"
+            exit 0
+          fi
+          previous=$(ls manifest/*.yaml | sort -V | tail -n 2 | head -n 1)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git ls-remote --exit-code origin "refs/heads/${branch}" >/dev/null; then
+            git switch -c "$branch"
+            git add "$FILE"
+            git commit -m "Candidate stack ${stack}"
+            git push origin "$branch"
+          fi
+          {
+            echo "Changes against \`${previous}\`:"
+            echo
+            echo '```diff'
+            diff -u "$previous" "$FILE" | tail -n +3 || true
+            echo '```'
+            echo
+            echo "Merge after the candidate test passed for this branch."
+          } > body.md
+          gh pr create --head "$branch" --title "Stack ${stack} candidate" --body-file body.md
