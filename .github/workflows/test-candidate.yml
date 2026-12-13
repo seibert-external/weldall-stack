@@ -1,7 +1,7 @@
 name: Candidate test
 
-# Builds Weldall from a manifest in a fresh environment of the test project, checks it and
-# tears it down again, also after a failure. Started by hand; needs the test project
+# Builds Weldall, registry and model app from a manifest in a fresh environment of the test
+# project, checks them and tears them down again, also after a failure. Started by hand; needs the test project
 # described in manifest/README.md.
 on:
   workflow_dispatch:
@@ -14,7 +14,7 @@ permissions:
   contents: read
   id-token: write
 
-# The module uses fixed names for the service account and the secrets.
+# The module uses fixed names for the service accounts and the secrets.
 concurrency:
   group: candidate-test
 
@@ -47,21 +47,20 @@ jobs:
 
       - name: Values from the manifest
         run: |
-          version=$(yq .images.weldall.version "../../$MANIFEST")
           # Cloud SQL keeps a deleted instance's name blocked for up to a week: one name per attempt.
           cat > terraform.tfvars <<EOF
-          project                = "$PROJECT"
-          region                 = "$REGION"
-          weldall_version        = "$version"
-          weldall_image          = "$REGION-docker.pkg.dev/$PROJECT/dockerhub/seibertgroup/weldall"
-          proxy_version          = "0.1.1"
-          sql_proxy_version      = "2.28.0"
-          deploy_services        = false
-          deploy_discovery_proxy = false
-          instance_name          = "weldall-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          db_tier                = "db-f1-micro"
-          deletion_protection    = false
-          sql_data_access_logs   = false
+          project              = "$PROJECT"
+          region               = "$REGION"
+          stack_version        = "$(basename "$MANIFEST" .yaml)"
+          deploy_services      = false
+          instance_name        = "weldall-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          db_tier              = "db-f1-micro"
+          deletion_protection  = false
+          sql_data_access_logs = false
+          model_providers = [{
+            id = "vertex", type = "vertex", displayName = "Vertex AI", project = "$PROJECT", location = "europe-west4",
+            models = [{ id = "google/gemini-2.5-flash", displayName = "Gemini", supportsVision = true, contextLimit = 1000000 }]
+          }]
           EOF
 
       - name: Stage 1
@@ -70,10 +69,8 @@ jobs:
             -backend-config="prefix=candidate/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           terraform apply -input=false -auto-approve
 
-      - name: Secrets and database grant
-        run: |
-          ./run.sh secrets
-          ./run.sh grant
+      - name: Keys and database grants
+        run: ./run.sh prepare
 
       - name: Stage 2
         run: |
@@ -81,18 +78,26 @@ jobs:
           terraform apply -input=false -auto-approve
 
       - name: Verify
-        run: ./run.sh verify
-
-      - name: Running digest matches the manifest
         run: |
-          want=$(yq .images.weldall.digest "../../$MANIFEST")
-          revision=$(gcloud run services describe weldall --project "$PROJECT" --region "$REGION" \
-            --format="value(status.latestReadyRevisionName)")
-          got=$(gcloud run revisions describe "$revision" --project "$PROJECT" --region "$REGION" --format=json \
-            | jq -r '.status.containerStatuses[] | select(.name == "weldall") | .imageDigest')
-          echo "manifest: ${want}"
-          echo "running:  ${got}"
-          [ "${got##*@}" = "$want" ]
+          ./run.sh verify
+          for url in $(terraform output -json stack | jq -r '.registry_url, .model_app_url'); do
+            echo "${url}/health"
+            curl -fsS "${url}/health"
+            echo
+          done
+
+      - name: Running digests match the manifest
+        run: |
+          for entry in weldall:weldall:weldall registry:weldall-registry:registry model-app:model-app:model-app; do
+            IFS=: read -r part service container <<< "$entry"
+            want=$(yq ".images.\"$part\".digest" "../../$MANIFEST")
+            revision=$(gcloud run services describe "$service" --project "$PROJECT" --region "$REGION" \
+              --format="value(status.latestReadyRevisionName)")
+            got=$(gcloud run revisions describe "$revision" --project "$PROJECT" --region "$REGION" --format=json \
+              | jq -r --arg c "$container" '.status.containerStatuses[] | select(.name == $c) | .imageDigest')
+            echo "${part}: manifest ${want}, running ${got##*@}"
+            [ "${got##*@}" = "$want" ]
+          done
 
       - name: Tear down
         if: always()

@@ -58,7 +58,7 @@ All inputs are in [`variables.tf`](variables.tf), all outputs in [`outputs.tf`](
 
 ## Image source
 
-`weldall_image` is the repository of the Weldall image without tag; the module appends `:${weldall_version}`. The default `docker.io/seibertgroup/weldall` pulls from Docker Hub, which Cloud Run does through Google's mirror `mirror.gcr.io`. Set it to an Artifact Registry remote repository for Docker Hub when the mirror does not deliver a tag (see [Troubleshooting](#troubleshooting)) or when images must not come from Docker Hub directly. The Cloud SQL Auth Proxy and the discovery proxy images are not affected by this variable.
+`weldall_image` is the repository of the Weldall image without tag; the module appends `:${weldall_version}`, or `@${weldall_digest}` when that is set (`../weldall-stack` sets it from the manifest). The default `docker.io/seibertgroup/weldall` pulls from Docker Hub, which Cloud Run does through Google's mirror `mirror.gcr.io`. Set it to an Artifact Registry remote repository for Docker Hub when the mirror does not deliver a tag (see [Troubleshooting](#troubleshooting)) or when images must not come from Docker Hub directly. The Cloud SQL Auth Proxy and the discovery proxy images are not affected by this variable.
 
 ## Why the setup has two stages
 

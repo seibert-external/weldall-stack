@@ -4,10 +4,11 @@
 #
 #   ./run.sh bootstrap   create the bucket for the Terraform state (once)
 #   ./run.sh init        terraform init against that bucket
-#   ./run.sh secrets     generate the Weldall secrets (after stage 1)
-#   ./run.sh grant       one-time database grant (after stage 1, before stage 2)
-#   ./run.sh verify      check the running deployment (extra flags are passed on,
+#   ./run.sh prepare     after stage 1: generate the keys of Weldall and its parts in Secret
+#                        Manager and run the one-time database grants (before stage 2)
+#   ./run.sh verify      check the running Weldall (extra flags are passed on,
 #                        for example --grant-audit or --proxy-url URL)
+#   ./run.sh config DIR  after stage 2: write the parts' Weldall configuration into DIR
 #
 # terraform plan and apply are run directly in this directory.
 # The state bucket is named PROJECT-tfstate; set TF_STATE_BUCKET to use another name.
@@ -17,6 +18,7 @@ cd "$(dirname "$0")"
 
 tfvars=terraform.tfvars
 scripts=../weldall-server/scripts
+stack_scripts=../weldall-stack/scripts
 
 if [ ! -f "$tfvars" ]; then
   echo "Missing $tfvars. Copy terraform.tfvars.example and fill it in." >&2
@@ -31,6 +33,7 @@ value() {
 project=$(value project)
 region=$(value region)
 instance=$(value instance_name)
+instance=${instance:-weldall-db}
 domain=$(value domain)
 
 if [ -z "$project" ] || [ "$project" = "your-project-id" ]; then
@@ -66,20 +69,43 @@ case "$command" in
   init)
     run terraform init -backend-config="bucket=${bucket}" -backend-config="prefix=weldall" "$@"
     ;;
-  secrets)
-    run "$scripts/generate-secrets.sh" --project "$project" "$@"
-    ;;
-  grant)
-    run "$scripts/grant-database.sh" --project "$project" --instance "$instance" "$@"
+  prepare)
+    plan=$(terraform output -json stack | jq .prepare)
+    run "$scripts/generate-secrets.sh" --project "$project"
+    if [ "$(jq .registry <<< "$plan")" = true ]; then
+      github=()
+      [ "$(jq .registry_github <<< "$plan")" = true ] && github=(--github)
+      run "$stack_scripts/registry-keys.sh" "$project" ${github[@]+"${github[@]}"}
+    fi
+    if [ "$(jq .model_app <<< "$plan")" = true ]; then
+      run "$stack_scripts/model-app-keys.sh" "$project"
+    fi
+    jq -r '.grants[] | [.instance, .database, .db_user] | @tsv' <<< "$plan" |
+      while IFS=$'\t' read -r grant_instance database db_user; do
+        run "$scripts/grant-database.sh" --project "$project" --instance "$grant_instance" \
+          --database "$database" --db-user "$db_user" < /dev/null
+      done
     ;;
   verify)
     issuer=()
     [ -n "$domain" ] && issuer=(--issuer "https://${domain}")
+    db_users=()
+    while read -r user; do
+      [ -n "$user" ] && db_users+=(--db-user "$user")
+    done < <(terraform output -json stack | jq -r '.prepare.shared_db_users[]')
     run "$scripts/verify.sh" --project "$project" --region "$region" --instance "$instance" \
-      ${issuer[@]+"${issuer[@]}"} "$@"
+      ${issuer[@]+"${issuer[@]}"} ${db_users[@]+"${db_users[@]}"} "$@"
+    ;;
+  config)
+    dir=${1:?Usage: ./run.sh config DIR}
+    mkdir -p "$dir"
+    terraform output -json stack | jq -r '.weldall_config | keys[]' | while read -r name; do
+      terraform output -json stack | jq -r --arg name "$name" '.weldall_config[$name]' > "$dir/$name"
+      echo "wrote $dir/$name"
+    done
     ;;
   *)
-    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac

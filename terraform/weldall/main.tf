@@ -1,10 +1,11 @@
-# One Weldall environment on Google Cloud, built with the module in ../weldall-server.
+# One Weldall environment on Google Cloud: Weldall, registry and model app, built with
+# the module in ../weldall-stack. Descriptions of the values are in its variables.tf.
 #
 # All values come from terraform.tfvars (copy terraform.tfvars.example). The state bucket
 # is passed at init time by ./run.sh init, so nothing in this file is specific to one
 # project.
 terraform {
-  required_version = ">= 1.5.7"
+  required_version = ">= 1.9"
 
   backend "gcs" {}
 }
@@ -14,40 +15,50 @@ provider "google" {
   region  = var.region
 }
 
-module "weldall" {
-  source = "../weldall-server"
+module "stack" {
+  source = "../weldall-stack"
 
-  project                = var.project
-  region                 = var.region
-  deploy_services        = var.deploy_services
-  weldall_version        = var.weldall_version
-  weldall_image          = var.weldall_image
-  sql_proxy_version      = var.sql_proxy_version
-  deploy_discovery_proxy = var.deploy_discovery_proxy
-  proxy_version          = var.proxy_version
-  instance_name          = var.instance_name
-  db_tier                = var.db_tier
-  deletion_protection    = var.deletion_protection
-  sql_data_access_logs   = var.sql_data_access_logs
-  domain                 = var.domain
-  install                = var.install
+  project                      = var.project
+  region                       = var.region
+  stack_version                = var.stack_version
+  digest_overrides             = var.digest_overrides
+  deploy_services              = var.deploy_services
+  deletion_protection          = var.deletion_protection
+  domain                       = var.domain
+  install                      = var.install
+  deploy_discovery_proxy       = var.deploy_discovery_proxy
+  proxy_version                = var.proxy_version
+  sql_proxy_version            = var.sql_proxy_version
+  weldall_min_instances        = var.weldall_min_instances
+  weldall_memory               = var.weldall_memory
+  sql_data_access_logs         = var.sql_data_access_logs
+  instance_name                = var.instance_name
+  db_tier                      = var.db_tier
+  separate_parts_instance      = var.separate_parts_instance
+  registry                     = var.registry
+  registry_github              = var.registry_github
+  registry_reverification_days = var.registry_reverification_days
+  model_app                    = var.model_app
+  model_providers              = var.model_providers
+  model_app_daily_token_limit  = var.model_app_daily_token_limit
+  model_app_daily_token_limits = var.model_app_daily_token_limits
+  model_app_min_instances      = var.model_app_min_instances
+  model_app_concurrency        = var.model_app_concurrency
 }
 
 variable "project" { type = string }
 variable "region" { type = string }
-variable "deploy_services" { type = bool }
-variable "weldall_version" { type = string }
-variable "weldall_image" {
-  type    = string
-  default = "docker.io/seibertgroup/weldall"
+variable "stack_version" { type = string }
+variable "digest_overrides" {
+  type    = map(string)
+  default = {}
 }
-variable "sql_proxy_version" { type = string }
-variable "deploy_discovery_proxy" { type = bool }
-variable "proxy_version" { type = string }
-variable "instance_name" { type = string }
-variable "db_tier" { type = string }
+variable "deploy_services" { type = bool }
 variable "deletion_protection" { type = bool }
-variable "sql_data_access_logs" { type = bool }
+variable "domain" {
+  type    = string
+  default = null
+}
 variable "install" {
   type = object({
     admin_email           = string
@@ -57,11 +68,85 @@ variable "install" {
   })
   default = null
 }
-variable "domain" {
+variable "deploy_discovery_proxy" {
+  type    = bool
+  default = false
+}
+variable "proxy_version" {
   type    = string
   default = null
 }
+variable "sql_proxy_version" {
+  type    = string
+  default = "2.28.0"
+}
+variable "weldall_min_instances" {
+  type    = number
+  default = 0
+}
+variable "weldall_memory" {
+  type    = string
+  default = "512Mi"
+}
+variable "sql_data_access_logs" {
+  type    = bool
+  default = false
+}
+variable "instance_name" {
+  type    = string
+  default = "weldall-db"
+}
+variable "db_tier" {
+  type    = string
+  default = "db-custom-1-3840"
+}
+variable "separate_parts_instance" {
+  type    = bool
+  default = false
+}
+variable "registry" {
+  type    = bool
+  default = true
+}
+variable "registry_github" {
+  type = object({
+    app_id          = string
+    installation_id = string
+    organization    = string
+    reviewer_team   = optional(string)
+    templates       = map(string)
+  })
+  default = null
+}
+variable "registry_reverification_days" {
+  type    = number
+  default = null
+}
+variable "model_app" {
+  type    = bool
+  default = true
+}
+variable "model_providers" {
+  type    = any
+  default = []
+}
+variable "model_app_daily_token_limit" {
+  type    = number
+  default = null
+}
+variable "model_app_daily_token_limits" {
+  type    = map(number)
+  default = {}
+}
+variable "model_app_min_instances" {
+  type    = number
+  default = 0
+}
+variable "model_app_concurrency" {
+  type    = number
+  default = 80
+}
 
-output "weldall" {
-  value = module.weldall
+output "stack" {
+  value = module.stack
 }

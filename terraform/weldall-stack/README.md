@@ -1,0 +1,71 @@
+# weldall-stack
+
+Terraform module for Weldall with its parts on Google Cloud: the Weldall server (module [`../weldall-server`](../weldall-server/README.md)), the registry and the model app. The images of one stack version in [`../../manifest`](../../manifest/README.md) are deployed by digest. The environment [`../weldall`](../weldall) uses the module; the steps below run there.
+
+## What it builds
+
+| Part | Switch | Resources |
+|---|---|---|
+| Weldall | always | everything in `../weldall-server`: Cloud SQL instance, service account, seven secrets, Cloud Run service, optionally load balancer and discovery proxy |
+| Registry | `registry` | service account `registry-run`, database `registry`, four secrets (six with `registry_github`), Cloud Run service `weldall-registry` |
+| Model app | `model_app` | service account `model-app` with a custom role for model calls only, database `model_app`, five secrets, Cloud Run service `model-app` |
+| Images | always | Artifact Registry remote repository `dockerhub` for Docker Hub; Cloud Run's own Docker Hub mirror does not always find new tags |
+
+Each part has its own database user without a password, through the Cloud SQL Auth Proxy as in `../weldall-server`. Registry and model app are public on their `run.app` URLs and check Weldall's tokens themselves. Further parts, such as automations and artifacts, come as further switches once they have a published image.
+
+Keys never enter the Terraform state: Terraform creates empty secrets, a script fills them. The only secret values Terraform reads are the public halves of the machine keys, for the Weldall configuration.
+
+## Database: one instance or two
+
+By default registry and model app get their databases on Weldall's instance. With `separate_parts_instance = true` they share a second instance, `INSTANCE_NAME-parts`.
+
+- One instance costs less. But restoring a backup, for example for a Weldall rollback, also resets registry and model app to that point.
+- Two instances keep Weldall's backups and restores apart from the parts'. The second instance costs as much as the first, about 56 EUR a month for `db-custom-1-3840`.
+
+Each part has a database of its own on its instance, never only a schema.
+
+## Runtime
+
+Weldall, the registry and the model app each run as exactly one instance, because their replay protection lives in process memory. `weldall_min_instances` and `model_app_min_instances` (0 or 1) keep that instance running, so the first request after a quiet time does not wait for a start; that costs an instance that always runs. `model_app_concurrency` caps how many model calls one instance streams at once, `weldall_memory` sets Weldall's memory. The defaults are Cloud Run's own: no instance kept running, 80 requests at once, 512 MiB.
+
+## From zero
+
+Prerequisites: a Google Cloud project with billing, Terraform 1.9 or newer, `gcloud` with the beta component, `node`, `jq`, `curl`, the Weldall CLI in the manifest's version, and the roles in [`../weldall-server/README.md`](../weldall-server/README.md) plus `roles/iam.roleAdmin` and `roles/artifactregistry.admin` (or Owner).
+
+All commands run in `terraform/weldall`.
+
+1. **Values.** `cp terraform.tfvars.example terraform.tfvars` and fill it in: project, `stack_version`, domain or none, which parts, the model providers.
+2. **State bucket**, once: `./run.sh bootstrap`, then `./run.sh init`.
+3. **Stage 1:** `terraform apply` with `deploy_services = false`. Everything except the Cloud Run services is built. With a domain, the output `stack.issuer_url` is final now and the A record can be set (see `../weldall-server/README.md`, "Own domain").
+4. **Keys and grants:** `./run.sh prepare`. It generates the keys of Weldall, the registry and the model app in Secret Manager and runs the one-time database grant of every part, before any of them starts. Nothing is printed.
+5. **By hand, only if used:** the API key of each OpenAI-compatible provider (`terraform output -json stack | jq .provider_key_secrets` names the secrets), the GitHub App's key for the registry (`registry-github-private-key`), and with `install` the login app's client secret (`weldall-install-oidc-client-secret`):
+
+   ```sh
+   gcloud secrets versions add SECRET --project "$PROJECT" --data-file=-   # paste, then Ctrl-D
+   ```
+6. **Stage 2:** set `deploy_services = true` and `terraform apply`. Weldall starts first, then the registry, then the model app.
+7. **Check:** `./run.sh verify` checks Weldall (issuer, migrations, database users). `curl "$(terraform output -json stack | jq -r .registry_url)/health"` and the same for `model_app_url` answer `{"status":"ok"}`.
+8. **Install Weldall** with the browser installer or `install`, as in `../weldall-server/README.md`.
+9. **Register the parts in Weldall.** `./run.sh config DIR` writes `registry.yml` and `model-app.yml` into `DIR`, for example `weldall/stack` in your Weldall configuration workspace (`weldall init`). They declare each part as a resource with its scopes and its machine client with the public key. In `weldall.yml`, point the client policy to the model app:
+
+   ```yaml
+   cli:
+     policy:
+       modelAccess:
+         app: <model_app_url>
+   ```
+
+   Run `weldall plan`: it shows each resource with its scopes, which is the moment to check what the parts may do. Then `weldall up`, and commit the YAML and the lockfile.
+10. **People:** give `registry:agents` and `model-app:use` to the people who may use the parts, as assignments in the Weldall configuration or in Weldall's administration. For a model behind a scope of its own, declare that scope and add it to the model app's resource.
+
+That is two applies and one script; step 5 only for what you use.
+
+## Upgrade
+
+Raise `stack_version` and apply. Each part migrates its database when it starts; the apply rolls out the parts in the manifest's `upgrade-order` and stops at the first revision that does not become ready. Take a backup first. For a rollback see the manifest README and `../weldall-server/README.md`, "Rollback". `digest_overrides` replaces one part's digest, for a fix that is not in a stack version yet.
+
+When the generated configuration changes (another URL, a rotated machine key), run `./run.sh config DIR` again, then `weldall plan` and `weldall up`.
+
+## Tested
+
+`terraform validate` and `terraform test` in this directory, which runs the module against a mocked Google provider: stage 1 without services, stage 2 by digest with the generated configuration, a digest override, Weldall alone, and the second instance. The module has not yet been applied to a real project; the candidate test (`../../manifest/README.md`) does that once its test project exists.

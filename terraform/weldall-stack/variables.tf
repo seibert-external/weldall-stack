@@ -1,0 +1,223 @@
+variable "project" {
+  description = "Google Cloud project for Weldall and its parts."
+  type        = string
+}
+
+variable "region" {
+  description = "Region of Cloud Run, Cloud SQL, the secrets and the image repository."
+  type        = string
+  default     = "europe-west3"
+}
+
+variable "stack_version" {
+  description = "Stack version, the name of a file in manifest/ without .yaml. Its images and digests are deployed."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[0-9]{4}\\.[0-9]{1,2}\\.[0-9]+$", var.stack_version))
+    error_message = "stack_version must look like 2026.12.1."
+  }
+}
+
+variable "digest_overrides" {
+  description = "Digests that replace the manifest's, by part (weldall, registry, model-app), for a fix that is not in a stack version yet. The manifest then no longer describes what runs."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition     = alltrue([for part, digest in var.digest_overrides : contains(["weldall", "registry", "model-app"], part) && can(regex("^sha256:[0-9a-f]{64}$", digest))])
+    error_message = "digest_overrides takes the keys weldall, registry and model-app, each with sha256: and 64 hex digits."
+  }
+}
+
+variable "deploy_services" {
+  description = "Stage switch. false: everything except the Cloud Run services. true after run.sh prepare (keys and database grants)."
+  type        = bool
+  default     = false
+}
+
+variable "deletion_protection" {
+  description = "Protect the Cloud SQL instances, the services and the load balancer address against deletion."
+  type        = bool
+  default     = true
+}
+
+# --- Weldall server, passed to ../weldall-server ---
+
+variable "domain" {
+  description = "Own domain of Weldall, or null for its run.app URL. See ../weldall-server/README.md."
+  type        = string
+  default     = null
+}
+
+variable "install" {
+  description = "First installation without the browser form, see the variable of the same name in ../weldall-server."
+  type = object({
+    admin_email           = string
+    oidc_issuer           = string
+    oidc_client_id        = string
+    allowed_email_domains = optional(list(string), [])
+  })
+  default = null
+}
+
+variable "deploy_discovery_proxy" {
+  description = "Deploy Weldall's discovery proxy, see ../weldall-server."
+  type        = bool
+  default     = false
+}
+
+variable "proxy_version" {
+  description = "Version of the discovery proxy image, needed with deploy_discovery_proxy."
+  type        = string
+  default     = null
+}
+
+variable "sql_proxy_version" {
+  description = "Tag of gcr.io/cloud-sql-connectors/cloud-sql-proxy (v2), for every service."
+  type        = string
+  default     = "2.28.0"
+}
+
+variable "weldall_min_instances" {
+  description = "Instances Cloud Run keeps running for Weldall, 0 or 1."
+  type        = number
+  default     = 0
+}
+
+variable "weldall_memory" {
+  description = "Memory of the Weldall container."
+  type        = string
+  default     = "512Mi"
+}
+
+variable "sql_data_access_logs" {
+  description = "Write database logins and the grants to the Data Access audit log, see ../weldall-server."
+  type        = bool
+  default     = false
+}
+
+# --- Database ---
+
+variable "instance_name" {
+  description = "Cloud SQL instance of Weldall."
+  type        = string
+  default     = "weldall-db"
+}
+
+variable "db_tier" {
+  description = "Cloud SQL machine type of every instance; db-f1-micro only for tests."
+  type        = string
+  default     = "db-custom-1-3840"
+}
+
+variable "separate_parts_instance" {
+  description = <<-EOT
+    false: registry and model app get their databases on Weldall's instance. true: they share
+    a second instance, INSTANCE_NAME-parts, so restoring Weldall's backup does not reset them.
+    The second instance costs as much as the first (about 56 EUR a month for db-custom-1-3840).
+  EOT
+  type        = bool
+  default     = false
+}
+
+# --- Registry ---
+
+variable "registry" {
+  description = "Deploy the registry."
+  type        = bool
+  default     = true
+}
+
+variable "registry_github" {
+  description = "GitHub App, organization, optional reviewer team (slug) and app templates (name => owner/repository). Null runs the registry with agents only."
+  type = object({
+    app_id          = string
+    installation_id = string
+    organization    = string
+    reviewer_team   = optional(string)
+    templates       = map(string)
+  })
+  default = null
+}
+
+variable "registry_reverification_days" {
+  description = "Days after which owners confirm an agent or app again (15 to 3650). Null: nothing expires."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.registry_reverification_days == null || try(floor(var.registry_reverification_days) == var.registry_reverification_days && var.registry_reverification_days >= 15 && var.registry_reverification_days <= 3650, false)
+    error_message = "registry_reverification_days must be a whole number from 15 to 3650."
+  }
+}
+
+# --- Model app ---
+
+variable "model_app" {
+  description = "Deploy the model app. Needs model_providers."
+  type        = bool
+  default     = true
+}
+
+variable "model_providers" {
+  description = "Providers and models of the model app, in its JSON format written as HCL (see ../weldall/terraform.tfvars.example)."
+  type        = any
+  default     = []
+
+  validation {
+    condition     = alltrue([for p in var.model_providers : can(regex("^[a-z][a-z0-9-]{0,31}$", p.id))])
+    error_message = "Each provider id must be lower case letters, digits and -, starting with a letter."
+  }
+}
+
+variable "model_app_daily_token_limit" {
+  description = "Most input and output tokens one person may use per UTC day; null for no limit."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.model_app_daily_token_limit == null ? true : var.model_app_daily_token_limit >= 1 && floor(var.model_app_daily_token_limit) == var.model_app_daily_token_limit
+    error_message = "model_app_daily_token_limit must be a whole number of at least 1, or null."
+  }
+}
+
+variable "model_app_daily_token_limits" {
+  description = "Daily token limits by Weldall scope, for example { \"model-app:heavy\" = 2000000 }. A person gets the highest limit that applies."
+  type        = map(number)
+  default     = {}
+
+  validation {
+    condition     = length(var.model_app_daily_token_limits) <= 20 && alltrue([for scope, limit in var.model_app_daily_token_limits : can(regex("^[a-z][a-z0-9._-]*:[a-z][a-z0-9._-]*$", scope)) && limit >= 1 && floor(limit) == limit])
+    error_message = "model_app_daily_token_limits takes up to 20 scope keys, each with a whole number of at least 1."
+  }
+}
+
+variable "model_app_min_instances" {
+  description = "Instances Cloud Run keeps running for the model app, 0 or 1."
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = contains([0, 1], var.model_app_min_instances)
+    error_message = "model_app_min_instances must be 0 or 1: the model app runs as one instance."
+  }
+}
+
+variable "model_app_concurrency" {
+  description = "Requests one model app instance handles at the same time. Model calls stream for a long time, so this caps how many people chat at once."
+  type        = number
+  default     = 80
+}
+
+variable "model_app_signing_kid" {
+  description = "Key ID of the key the model app signs its access tokens with."
+  type        = string
+  default     = "model-app-signing-1"
+}
+
+variable "model_app_machine_kid" {
+  description = "Key ID of the model app's machine client key in Weldall."
+  type        = string
+  default     = "model-app-machine-1"
+}
