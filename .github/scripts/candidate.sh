@@ -6,7 +6,7 @@
 # A part whose image carries the label ai.weldall.requires-weldall with a version newer
 # than the candidate's Weldall stays at its current version.
 #
-# Needs: curl, jq, yq (mikefarah), npm.
+# Needs: curl, jq, yq (mikefarah), skopeo, npm.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -29,19 +29,9 @@ tag_digest() {
   echo "$digest"
 }
 
-# The label from the image config, through the registry API (Docker Hub's tag API has no labels).
 requires_weldall() {
-  local repo=seibertgroup/$1 digest=$2 token manifest accept
-  token=$(curl -fsS "https://auth.docker.io/token?service=registry.docker.io&scope=repository:${repo}:pull" | jq -r .token)
-  accept='application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json'
-  manifest=$(curl -fsS -H "Authorization: Bearer $token" -H "Accept: $accept" "https://registry-1.docker.io/v2/${repo}/manifests/${digest}")
-  # A multi-platform index: the labels are the same on every platform, take the first.
-  if jq -e '.manifests' <<< "$manifest" >/dev/null; then
-    digest=$(jq -r '.manifests[0].digest' <<< "$manifest")
-    manifest=$(curl -fsS -H "Authorization: Bearer $token" -H "Accept: $accept" "https://registry-1.docker.io/v2/${repo}/manifests/${digest}")
-  fi
-  curl -fsSL -H "Authorization: Bearer $token" "https://registry-1.docker.io/v2/${repo}/blobs/$(jq -r .config.digest <<< "$manifest")" \
-    | jq -r '.config.Labels["ai.weldall.requires-weldall"] // empty'
+  skopeo inspect --override-os linux --override-arch amd64 "docker://docker.io/seibertgroup/$1@$2" \
+    | jq -r '.Labels["ai.weldall.requires-weldall"] // empty'
 }
 
 newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$2" ]; }
