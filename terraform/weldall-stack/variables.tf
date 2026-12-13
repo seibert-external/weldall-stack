@@ -209,15 +209,3 @@ variable "model_app_concurrency" {
   type        = number
   default     = 80
 }
-
-variable "model_app_signing_kid" {
-  description = "Key ID of the key the model app signs its access tokens with."
-  type        = string
-  default     = "model-app-signing-1"
-}
-
-variable "model_app_machine_kid" {
-  description = "Key ID of the model app's machine client key in Weldall."
-  type        = string
-  default     = "model-app-machine-1"
-}

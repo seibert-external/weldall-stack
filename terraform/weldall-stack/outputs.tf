@@ -42,7 +42,6 @@ output "weldall_config" {
     length(data.google_secret_manager_secret_version.model_app_machine_public) == 0 ? {} : {
       "model-app.yml" = templatefile("${path.module}/templates/model-app.yml.tftpl", {
         url = local.model_app_url
-        kid = var.model_app_machine_kid
         jwk = nonsensitive(jsondecode(data.google_secret_manager_secret_version.model_app_machine_public[0].secret_data))
       })
     },

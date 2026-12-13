@@ -5,7 +5,7 @@ locals {
   # Cloud Run's deterministic URL, known before the first deployment.
   registry_url = "https://${local.registry_service}-${module.server.project_number}.${var.region}.run.app"
 
-  # Filled by scripts/registry-keys.sh.
+  # Filled by scripts/part-keys.sh (run.sh prepare).
   registry_key_secrets = {
     REGISTRY_SIGNING_PRIVATE_JWK = "registry-signing-private-jwk"
     REGISTRY_SIGNING_PUBLIC_JWK  = "registry-signing-public-jwk"

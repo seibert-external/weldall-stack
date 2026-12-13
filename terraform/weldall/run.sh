@@ -74,11 +74,16 @@ case "$command" in
     run "$scripts/generate-secrets.sh" --project "$project"
     if [ "$(jq .registry <<< "$plan")" = true ]; then
       github=()
-      [ "$(jq .registry_github <<< "$plan")" = true ] && github=(--github)
-      run "$stack_scripts/registry-keys.sh" "$project" ${github[@]+"${github[@]}"}
+      [ "$(jq .registry_github <<< "$plan")" = true ] && github=(--key registry-git-credential-key)
+      run "$stack_scripts/part-keys.sh" "$project" \
+        --pair registry-signing-private-jwk registry-signing-public-jwk \
+        --pair registry-machine-private-jwk registry-machine-public-jwk ${github[@]+"${github[@]}"}
     fi
     if [ "$(jq .model_app <<< "$plan")" = true ]; then
-      run "$stack_scripts/model-app-keys.sh" "$project"
+      run "$stack_scripts/part-keys.sh" "$project" \
+        --pair model-app-signing-jwk model-app-signing-public-jwk \
+        --pair model-app-machine-jwk model-app-machine-public-jwk \
+        --key model-app-credential-key
     fi
     jq -r '.grants[] | [.instance, .database, .db_user] | @tsv' <<< "$plan" |
       while IFS=$'\t' read -r grant_instance database db_user; do
@@ -99,8 +104,9 @@ case "$command" in
   config)
     dir=${1:?Usage: ./run.sh config DIR}
     mkdir -p "$dir"
-    terraform output -json stack | jq -r '.weldall_config | keys[]' | while read -r name; do
-      terraform output -json stack | jq -r --arg name "$name" '.weldall_config[$name]' > "$dir/$name"
+    config=$(terraform output -json stack | jq .weldall_config)
+    jq -r 'keys[]' <<< "$config" | while read -r name; do
+      jq -r --arg name "$name" '.[$name]' <<< "$config" > "$dir/$name"
       echo "wrote $dir/$name"
     done
     ;;

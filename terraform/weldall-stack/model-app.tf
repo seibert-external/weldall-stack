@@ -6,8 +6,8 @@ locals {
   # Cloud Run's deterministic URL: the issuer of the model app's own authorization server.
   model_app_url = "https://${local.model_app_service}-${module.server.project_number}.${var.region}.run.app"
 
-  # Filled by scripts/model-app-keys.sh. The public halves are secrets too, so that
-  # nobody copies them into terraform.tfvars.
+  # Filled by scripts/part-keys.sh (run.sh prepare). The public halves are secrets too,
+  # so that nobody copies them into terraform.tfvars.
   model_app_secrets = var.model_app ? {
     MODEL_APP_SIGNING_PRIVATE_JWK = "model-app-signing-jwk"
     MODEL_APP_SIGNING_PUBLIC_JWK  = "model-app-signing-public-jwk"
@@ -27,11 +27,11 @@ locals {
     {
       MODEL_APP_PUBLIC_ORIGIN        = local.model_app_url
       MODEL_APP_DOWNSTREAM_CLIENT_ID = "weldall-cli-at-model-app"
-      MODEL_APP_SIGNING_KID          = var.model_app_signing_kid
+      MODEL_APP_SIGNING_KID          = "model-app-signing-1"
       MODEL_APP_PROVIDERS            = jsonencode(var.model_providers)
       WELDALL_ISSUER                 = module.server.issuer_url
       WELDALL_MACHINE_CLIENT_ID      = "model-app"
-      WELDALL_MACHINE_KID            = var.model_app_machine_kid
+      WELDALL_MACHINE_KID            = "model-app-machine-1"
       # No password: the proxy logs in as the service account.
       MODEL_APP_DATABASE_URL = var.model_app ? "postgresql://${urlencode(google_sql_user.model_app[0].name)}@127.0.0.1:5432/model_app?sslmode=disable" : null
     },

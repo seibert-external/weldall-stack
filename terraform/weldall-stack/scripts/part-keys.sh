@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# Generates the model app's keys and pipes them into Secret Manager, the public halves of the
-# two key pairs into secrets of their own. Nothing is printed or written to disk. A key that
-# already has a version is kept.
+# Generates keys of a part (registry, model app) and pipes them into Secret Manager.
+# Nothing is printed or written to disk. A key that already has a version is kept.
 #
-# Usage: model-app-keys.sh PROJECT_ID
+# Usage: part-keys.sh PROJECT_ID [--pair PRIVATE_SECRET PUBLIC_SECRET]... [--key SECRET]...
+#   --pair  a P-256 key pair: the private JWK into one secret, its public half into the other
+#   --key   32 random bytes, base64
 # Needs: gcloud, node.
 set -euo pipefail
-project=${1:?Usage: $0 PROJECT_ID}
+project=${1:?Usage: $0 PROJECT_ID [--pair PRIVATE PUBLIC]... [--key SECRET]...}
+shift
 
 has_version() {
   local versions
+  # --verbosity=error hides the warning gcloud prints when the filter meets an empty list.
   versions=$(gcloud secrets versions list "$1" --project "$project" --filter="state=ENABLED" \
     --limit=1 --format="value(name)" --verbosity=error) || exit 1
   [ -n "$versions" ]
@@ -17,14 +20,13 @@ has_version() {
 
 add() { gcloud secrets versions add "$1" --project "$project" --data-file=- --format=none; }
 
-# $1 private secret, $2 public secret.
-key_pair() {
+pair() {
   local have=0
   if has_version "$1"; then have=$((have + 1)); fi
   if has_version "$2"; then have=$((have + 1)); fi
   case "$have" in
     2) echo "$1: keeping it"; return ;;
-    1) echo "$1: only one half has a version. Resolve this by hand." >&2; exit 1 ;;
+    1) echo "$1: only one half of the pair has a version. Resolve this by hand." >&2; exit 1 ;;
   esac
   node -e '
     const { privateKey } = require("node:crypto").generateKeyPairSync("ec", { namedCurve: "P-256" });
@@ -39,13 +41,19 @@ key_pair() {
   echo "$1: added"
 }
 
-key_pair model-app-signing-jwk model-app-signing-public-jwk
-key_pair model-app-machine-jwk model-app-machine-public-jwk
+key() {
+  if has_version "$1"; then
+    echo "$1: keeping it"
+    return
+  fi
+  node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))' | add "$1"
+  echo "$1: added"
+}
 
-if has_version model-app-credential-key; then
-  echo "model-app-credential-key: keeping it"
-else
-  node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))' |
-    add model-app-credential-key
-  echo "model-app-credential-key: added"
-fi
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --pair) pair "${2:?}" "${3:?}"; shift 3 ;;
+    --key) key "${2:?}"; shift 2 ;;
+    *) echo "Unknown argument $1" >&2; exit 2 ;;
+  esac
+done
