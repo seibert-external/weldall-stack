@@ -1,0 +1,19 @@
+stack: 2026.12.2
+images:
+  weldall:
+    image: docker.io/seibertgroup/weldall
+    version: 0.19.0
+    digest: sha256:19246ec44ea832adede3874927408f145ecdc8434ca5cb0ea494b20ade278c0c
+  registry:
+    image: docker.io/seibertgroup/weldall-registry
+    version: 0.1.1
+    digest: sha256:6a8db1bf8561c808b9373da18e54fbbc9c280fd4b5296340dd1d45a89e7adbdd
+  model-app:
+    image: docker.io/seibertgroup/weldall-model-app
+    version: 0.2.0
+    digest: sha256:356d01539af7efd44d34ab6c6a41a8671a944fc899cdaffcca25905693b30208
+cli: 0.32.0
+client-minimum: 1.63.1
+upgrade-order: [weldall, registry, model-app]
+upgrade-notes:
+  - "model-app 0.1.0 to 0.2.0 cannot be rolled back by image: 0.1.0 does not run on the database 0.2.0 migrated. Take a backup first; a rollback restores it and loses the audit events and usage recorded since."

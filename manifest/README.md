@@ -11,9 +11,10 @@ images:
 cli: 0.31.0            # npm install --global @weldall/cli@0.31.0
 client-minimum: 1.63.1
 upgrade-order: [weldall, registry, model-app]
+upgrade-notes: [...]   # optional, what to know before upgrading to this version
 ```
 
-Each part migrates its own database when it starts, so upgrade one part at a time in `upgrade-order` and check it before the next. Weldall goes first, because a part may need the Weldall version of its manifest. For a rollback go in reverse order; per part, the old image goes out before the backup is restored (see Rollback in `terraform/weldall-server/README.md`). You can replace a digest with a newer patch release of the same part when you need a fix before the next stack version; the manifest then no longer describes what you run.
+Each part migrates its own database when it starts, so upgrade one part at a time in `upgrade-order` and check it before the next. Weldall goes first, because a part may need the Weldall version of its manifest. For a rollback go in reverse order; per part, the old image goes out before the backup is restored (see Rollback in `terraform/weldall-server/README.md`). `upgrade-notes`, when present, says what is special about the upgrade to this stack version, for example a part that cannot go back to its earlier image. They are added by hand to a candidate and not carried into the next one. You can replace a digest with a newer patch release of the same part when you need a fix before the next stack version; the manifest then no longer describes what you run.
 
 `terraform/weldall-stack` deploys the images of one manifest by digest within one apply, Weldall first, then registry, then model app: a part's new revision goes out only after the one before it is ready. To check what runs, compare the running digest with the manifest:
 
