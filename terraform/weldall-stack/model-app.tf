@@ -134,11 +134,14 @@ resource "google_cloud_run_v2_service" "model_app" {
   template {
     service_account                  = google_service_account.model_app[0].email
     max_instance_request_concurrency = var.model_app_concurrency
+    # A long generation streams for minutes; Cloud Run would cut it at the timeout.
+    timeout = "3600s"
 
     scaling {
-      # One instance: the replay check of DPoP proofs lives in process memory.
+      # From model app 0.2.0 on, instances share the replay check of DPoP proofs in the
+      # database; before, it lived in process memory and allowed one instance only.
       min_instance_count = var.model_app_min_instances
-      max_instance_count = 1
+      max_instance_count = var.model_app_max_instances
     }
 
     containers {
@@ -154,7 +157,7 @@ resource "google_cloud_run_v2_service" "model_app" {
       resources {
         limits = {
           cpu    = "1"
-          memory = "512Mi"
+          memory = "1Gi"
         }
         # CPU always allocated: the Vertex token is refreshed in the background after the
         # response that triggered the refresh has been sent.
@@ -217,6 +220,13 @@ resource "google_cloud_run_v2_service" "model_app" {
         timeout_seconds   = 1
         failure_threshold = 30
       }
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.model_app_max_instances == 1 || tonumber(split(".", local.images["model-app"].version)[0]) > 0 || tonumber(split(".", local.images["model-app"].version)[1]) >= 2
+      error_message = "model_app_max_instances above 1 needs model app 0.2.0 or newer; this stack version has an older one."
     }
   }
 
