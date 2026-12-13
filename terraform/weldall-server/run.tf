@@ -19,13 +19,14 @@ resource "google_cloud_run_v2_service" "weldall" {
     scaling {
       # Exactly one Weldall instance: part of the DPoP replay protection lives in
       # process memory. The limit applies per revision.
+      min_instance_count = var.min_instances
       max_instance_count = 1
     }
 
     # Ingress container: the only one that declares a port.
     containers {
       name  = "weldall"
-      image = "${var.weldall_image}:${var.weldall_version}"
+      image = var.weldall_digest == null ? "${var.weldall_image}:${var.weldall_version}" : "${var.weldall_image}@${var.weldall_digest}"
 
       # Start only after cloud-sql-proxy passed its startup probe, so that the
       # entrypoint's "prisma migrate deploy" finds the database listener.
@@ -34,6 +35,15 @@ resource "google_cloud_run_v2_service" "weldall" {
       ports {
         name           = "http1"
         container_port = 3000
+      }
+
+      resources {
+        limits = {
+          cpu    = "1000m"
+          memory = var.memory
+        }
+        # CPU only during requests, as without a resources block; it must be explicit here.
+        cpu_idle = true
       }
 
       env {

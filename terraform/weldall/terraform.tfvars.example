@@ -3,50 +3,102 @@
 #   cp terraform.tfvars.example terraform.tfvars
 #
 # terraform.tfvars is read by Terraform and by ./run.sh (which passes project, region,
-# instance and domain to the module's scripts). It holds no secret and is not committed.
+# instance and domain to the scripts). It holds no secret and is not committed.
+# Every value is described in ../weldall-stack/variables.tf.
 
 # Google Cloud project that runs Weldall, and the region of Cloud Run and Cloud SQL.
 project = "your-project-id"
 region  = "europe-west3"
 
+# Stack version: a file in ../../manifest. Its images are deployed by digest.
+stack_version = "2026.12.1"
+
 # Public host name of Weldall, without https://. It becomes the issuer and cannot be
-# changed later without consequences, see the module README, "Own domain".
+# changed later without consequences, see ../weldall-server/README.md, "Own domain".
 # Remove the line to use the run.app URL of Cloud Run instead.
 domain = "weldall.example.com"
 
-# Image versions on Docker Hub, always a full X.Y.Z tag.
-weldall_version   = "0.18.0"
-proxy_version     = "0.1.1"
-sql_proxy_version = "2.28.0"
-
-# Repository of the Weldall image, without tag. Leave it out to pull from Docker Hub.
-# Set it to an Artifact Registry remote repository for Docker Hub if Cloud Run reports
-# the tag as not found on mirror.gcr.io, see the module README, "Troubleshooting".
-# weldall_image = "europe-west3-docker.pkg.dev/your-project-id/dockerhub/seibertgroup/weldall"
-
 # Stage switch: false builds everything except the services. Set it to true only after
-# ./run.sh secrets and ./run.sh grant have run, see ../weldall-server/README.md.
+# ./run.sh prepare has run.
 deploy_services = false
 
 # Discovery proxy. With an own domain, enable it only once the DNS record resolves.
 deploy_discovery_proxy = false
+proxy_version          = "0.1.1"
 
-# Database.
-instance_name = "weldall-db"
-db_tier       = "db-custom-1-3840" # db-f1-micro only for tests
+# Database: one instance for everything, or a second one for registry and model app.
+instance_name           = "weldall-db"
+db_tier                 = "db-custom-1-3840" # db-f1-micro only for tests
+separate_parts_instance = false
 
-# true protects the database and the address against deletion. Use false only for
-# environments that are destroyed and rebuilt on purpose.
+# true protects the databases, the services and the address against deletion. Use false
+# only for environments that are destroyed and rebuilt on purpose.
 deletion_protection = true
 
-# Writes who ran the database grant and every database login to the audit log.
+# Writes who ran the database grants and every database login to the audit log.
 sql_data_access_logs = true
 
-# First installation without the browser form (Weldall 0.13.0 or newer), see
-# the variable install in ../weldall-server/variables.tf. Set back to null after the installation.
+# First installation without the browser form, see the variable install in
+# ../weldall-server/variables.tf. Set back to null after the installation.
 # install = {
 #   admin_email           = "admin@your-company.com"
 #   oidc_issuer           = "https://login.microsoftonline.com/<tenant-id>/v2.0"
 #   oidc_client_id        = "<client-id of the login app>"
 #   allowed_email_domains = ["your-company.com"]
 # }
+
+# Registry: agents only. With registry_github it also finds, creates and changes apps.
+registry = true
+# registry_github = {
+#   app_id          = "123456"
+#   installation_id = "12345678"
+#   organization    = "your-org"
+#   reviewer_team   = "app-reviewers" # optional
+#   templates       = { web = "your-org/weldall-app-starter" }
+# }
+# registry_reverification_days = 90
+# Scopes people share agents with, added to the registry's resource in registry.yml.
+# registry_scopes = ["registry:share"]
+
+# Model app: providers and models in the fields shown here; the model app checks them when
+# it starts. A model with scope is offered only to people who hold that scope in Weldall;
+# list such scopes in model_app_scopes. maxOutputTokens comes from the model card.
+model_app = true
+model_providers = [
+  {
+    id          = "vertex"
+    type        = "vertex"
+    displayName = "Vertex AI"
+    project     = "your-project-id" # where the model app's service account may call Vertex AI
+    location    = "europe-west4"
+    models = [
+      {
+        id              = "google/gemini-model-id"
+        displayName     = "Gemini"
+        supportsVision  = true
+        contextLimit    = 1000000
+        maxOutputTokens = 65536
+      },
+    ]
+  },
+  # An OpenAI-compatible provider. Its API key goes into the secret
+  # model-app-provider-<id>-api-key before stage 2.
+  # {
+  #   id          = "local-llm"
+  #   type        = "openai"
+  #   displayName = "Local LLM"
+  #   baseUrl     = "https://llm.example.com/v1"
+  #   models = [
+  #     { id = "model-id", displayName = "Open model", supportsVision = false, contextLimit = 128000 },
+  #   ]
+  # },
+]
+# model_app_scopes             = ["model-app:premium"]
+# model_app_daily_token_limit  = 2000000
+# model_app_daily_token_limits = { "model-app:heavy" = 20000000 }
+
+# Runtime. Weldall and the model app run as exactly one instance each; 1 keeps it running.
+# weldall_min_instances   = 0
+# weldall_memory          = "512Mi"
+# model_app_min_instances = 0
+# model_app_concurrency   = 80

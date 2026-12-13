@@ -37,6 +37,34 @@ variable "weldall_image" {
   default     = "docker.io/seibertgroup/weldall"
 }
 
+variable "weldall_digest" {
+  description = "Digest (sha256:...) of the weldall_version image. When set, Cloud Run gets the image by digest instead of by tag."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.weldall_digest == null || can(regex("^sha256:[0-9a-f]{64}$", var.weldall_digest))
+    error_message = "weldall_digest must be sha256: followed by 64 hex digits."
+  }
+}
+
+variable "min_instances" {
+  description = "Instances Cloud Run keeps running for Weldall, 0 or 1. With 1, the first request after a quiet time skips the start-up and its migration check, at the cost of an instance that always runs."
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = contains([0, 1], var.min_instances)
+    error_message = "min_instances must be 0 or 1: Weldall runs as exactly one instance."
+  }
+}
+
+variable "memory" {
+  description = "Memory of the Weldall container, e.g. 512Mi or 1Gi."
+  type        = string
+  default     = "512Mi"
+}
+
 variable "sql_proxy_version" {
   description = "Tag of gcr.io/cloud-sql-connectors/cloud-sql-proxy (v2), a full X.Y.Z version."
   type        = string

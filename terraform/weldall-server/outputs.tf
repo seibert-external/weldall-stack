@@ -62,3 +62,8 @@ output "secret_ids" {
   description = "Weldall's Secret Manager secrets. generate-secrets.sh fills the seven fixed ones; weldall-install-oidc-client-secret (only while install is set) is added by hand."
   value       = sort(values(local.secrets))
 }
+
+output "project_number" {
+  description = "Number of the project, part of every run.app URL."
+  value       = data.google_project.this.number
+}
