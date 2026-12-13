@@ -214,6 +214,11 @@ variable "model_app_min_instances" {
   description = "Instances Cloud Run keeps running for the model app. 1 spares the first call after a quiet time the start."
   type        = number
   default     = 0
+
+  validation {
+    condition     = var.model_app_min_instances >= 0 && floor(var.model_app_min_instances) == var.model_app_min_instances
+    error_message = "model_app_min_instances must be a whole number of at least 0."
+  }
 }
 
 variable "model_app_max_instances" {
