@@ -175,6 +175,11 @@ variable "model_providers" {
     condition     = alltrue([for p in var.model_providers : can(regex("^[a-z][a-z0-9-]{0,31}$", p.id))])
     error_message = "Each provider id must be lower case letters, digits and -, starting with a letter."
   }
+
+  validation {
+    condition     = !var.model_app || length(var.model_providers) > 0
+    error_message = "The model app needs at least one provider in model_providers."
+  }
 }
 
 variable "model_app_daily_token_limit" {
