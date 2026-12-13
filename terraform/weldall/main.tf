@@ -1,4 +1,4 @@
-# One Weldall environment on Google Cloud, built with the module in ../terraform/google-cloud.
+# One Weldall environment on Google Cloud, built with the module in ../weldall-server.
 #
 # All values come from terraform.tfvars (copy terraform.tfvars.example). The state bucket
 # is passed at init time by ./run.sh init, so nothing in this file is specific to one
@@ -15,7 +15,7 @@ provider "google" {
 }
 
 module "weldall" {
-  source = "../terraform/google-cloud"
+  source = "../weldall-server"
 
   project                = var.project
   region                 = var.region
@@ -30,6 +30,7 @@ module "weldall" {
   deletion_protection    = var.deletion_protection
   sql_data_access_logs   = var.sql_data_access_logs
   domain                 = var.domain
+  install                = var.install
 }
 
 variable "project" { type = string }
@@ -47,6 +48,15 @@ variable "instance_name" { type = string }
 variable "db_tier" { type = string }
 variable "deletion_protection" { type = bool }
 variable "sql_data_access_logs" { type = bool }
+variable "install" {
+  type = object({
+    admin_email           = string
+    oidc_issuer           = string
+    oidc_client_id        = string
+    allowed_email_domains = optional(list(string), [])
+  })
+  default = null
+}
 variable "domain" {
   type    = string
   default = null

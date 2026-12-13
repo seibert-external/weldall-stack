@@ -49,6 +49,21 @@ resource "google_cloud_run_v2_service" "weldall" {
         value = "postgresql://${urlencode(google_sql_user.weldall_run.name)}@127.0.0.1:5432/${google_sql_database.weldall.name}?sslmode=disable"
       }
 
+      # First installation without the browser form; Weldall ignores these after it.
+      dynamic "env" {
+        for_each = var.install == null ? {} : merge({
+          WELDALL_INSTALL_ADMIN_EMAIL    = var.install.admin_email
+          WELDALL_INSTALL_OIDC_ISSUER    = var.install.oidc_issuer
+          WELDALL_INSTALL_OIDC_CLIENT_ID = var.install.oidc_client_id
+          }, length(var.install.allowed_email_domains) == 0 ? {} : {
+          WELDALL_INSTALL_OIDC_ALLOWED_EMAIL_DOMAINS = join(",", var.install.allowed_email_domains)
+        })
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
+
       dynamic "env" {
         for_each = local.secrets
         content {

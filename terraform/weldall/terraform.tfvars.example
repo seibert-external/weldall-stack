@@ -15,7 +15,7 @@ region  = "europe-west3"
 domain = "weldall.example.com"
 
 # Image versions on Docker Hub, always a full X.Y.Z tag.
-weldall_version   = "0.9.1"
+weldall_version   = "0.18.0"
 proxy_version     = "0.1.1"
 sql_proxy_version = "2.28.0"
 
@@ -25,7 +25,7 @@ sql_proxy_version = "2.28.0"
 # weldall_image = "europe-west3-docker.pkg.dev/your-project-id/dockerhub/seibertgroup/weldall"
 
 # Stage switch: false builds everything except the services. Set it to true only after
-# ./run.sh secrets and ./run.sh grant have run, see README.
+# ./run.sh secrets and ./run.sh grant have run, see ../weldall-server/README.md.
 deploy_services = false
 
 # Discovery proxy. With an own domain, enable it only once the DNS record resolves.
@@ -41,3 +41,12 @@ deletion_protection = true
 
 # Writes who ran the database grant and every database login to the audit log.
 sql_data_access_logs = true
+
+# First installation without the browser form (Weldall 0.13.0 or newer), see
+# the variable install in ../weldall-server/variables.tf. Set back to null after the installation.
+# install = {
+#   admin_email           = "admin@your-company.com"
+#   oidc_issuer           = "https://login.microsoftonline.com/<tenant-id>/v2.0"
+#   oidc_client_id        = "<client-id of the login app>"
+#   allowed_email_domains = ["your-company.com"]
+# }
