@@ -23,11 +23,18 @@ locals {
   parts_conn = local.separate ? google_sql_database_instance.parts[0].connection_name : module.server.instance_connection_name
 }
 
+# The APIs the parts need. ../weldall-server enables most of them as well; listing them
+# here lets the parts' resources wait for them in a new project.
 resource "google_project_service" "this" {
   for_each = toset(concat(
-    ["artifactregistry.googleapis.com"],
+    [
+      "artifactregistry.googleapis.com",
+      "iam.googleapis.com",
+      "run.googleapis.com",
+      "secretmanager.googleapis.com",
+      "sqladmin.googleapis.com",
+    ],
     var.model_app ? ["aiplatform.googleapis.com"] : [],
-    var.separate_parts_instance ? ["sqladmin.googleapis.com"] : [],
   ))
 
   project = var.project

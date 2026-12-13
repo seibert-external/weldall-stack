@@ -38,10 +38,12 @@ module "stack" {
   registry                     = var.registry
   registry_github              = var.registry_github
   registry_reverification_days = var.registry_reverification_days
+  registry_scopes              = var.registry_scopes
   model_app                    = var.model_app
   model_providers              = var.model_providers
   model_app_daily_token_limit  = var.model_app_daily_token_limit
   model_app_daily_token_limits = var.model_app_daily_token_limits
+  model_app_scopes             = var.model_app_scopes
   model_app_min_instances      = var.model_app_min_instances
   model_app_concurrency        = var.model_app_concurrency
 }
@@ -121,6 +123,14 @@ variable "registry_github" {
 variable "registry_reverification_days" {
   type    = number
   default = null
+}
+variable "registry_scopes" {
+  type    = list(string)
+  default = []
+}
+variable "model_app_scopes" {
+  type    = list(string)
+  default = []
 }
 variable "model_app" {
   type    = bool

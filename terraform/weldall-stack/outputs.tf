@@ -36,13 +36,15 @@ output "weldall_config" {
       "registry.yml" = templatefile("${path.module}/templates/registry.yml.tftpl", {
         url    = local.registry_url
         github = var.registry_github != null
+        scopes = var.registry_scopes
         jwk    = nonsensitive(jsondecode(data.google_secret_manager_secret_version.registry_machine_public[0].secret_data))
       })
     },
     length(data.google_secret_manager_secret_version.model_app_machine_public) == 0 ? {} : {
       "model-app.yml" = templatefile("${path.module}/templates/model-app.yml.tftpl", {
-        url = local.model_app_url
-        jwk = nonsensitive(jsondecode(data.google_secret_manager_secret_version.model_app_machine_public[0].secret_data))
+        url    = local.model_app_url
+        scopes = var.model_app_scopes
+        jwk    = nonsensitive(jsondecode(data.google_secret_manager_secret_version.model_app_machine_public[0].secret_data))
       })
     },
   )
@@ -68,6 +70,6 @@ output "prepare" {
 }
 
 output "provider_key_secrets" {
-  description = "Secrets to create by hand before stage 2, one per OpenAI-compatible provider."
+  description = "Secrets that get their value by hand before stage 2, one API key per OpenAI-compatible provider."
   value       = sort(values(local.model_app_provider_keys))
 }

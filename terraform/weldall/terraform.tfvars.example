@@ -57,9 +57,12 @@ registry = true
 #   templates       = { web = "your-org/weldall-app-starter" }
 # }
 # registry_reverification_days = 90
+# Scopes people share agents with, added to the registry's resource in registry.yml.
+# registry_scopes = ["registry:share"]
 
-# Model app. A model with scope is offered only to people who hold that scope in Weldall.
-# maxOutputTokens comes from the model card. Format: README of the model app.
+# Model app: providers and models in the fields shown here; the model app checks them when
+# it starts. A model with scope is offered only to people who hold that scope in Weldall;
+# list such scopes in model_app_scopes. maxOutputTokens comes from the model card.
 model_app = true
 model_providers = [
   {
@@ -79,7 +82,7 @@ model_providers = [
     ]
   },
   # An OpenAI-compatible provider. Its API key goes into the secret
-  # model-app-provider-<id>-api-key, created by hand before stage 2.
+  # model-app-provider-<id>-api-key before stage 2.
   # {
   #   id          = "local-llm"
   #   type        = "openai"
@@ -90,6 +93,7 @@ model_providers = [
   #   ]
   # },
 ]
+# model_app_scopes             = ["model-app:premium"]
 # model_app_daily_token_limit  = 2000000
 # model_app_daily_token_limits = { "model-app:heavy" = 20000000 }
 

@@ -15,7 +15,7 @@ upgrade-order: [weldall, registry, model-app]
 
 Each part migrates its own database when it starts, so upgrade one part at a time in `upgrade-order` and check it before the next. Weldall goes first, because a part may need the Weldall version of its manifest. For a rollback go in reverse order; per part, the old image goes out before the backup is restored (see Rollback in `terraform/weldall-server/README.md`). You can replace a digest with a newer patch release of the same part when you need a fix before the next stack version; the manifest then no longer describes what you run.
 
-`terraform/weldall-stack` deploys the images of one manifest by digest, in `upgrade-order` within one apply: a part's new revision goes out only after the one before it is ready. To check what runs, compare the running digest with the manifest:
+`terraform/weldall-stack` deploys the images of one manifest by digest within one apply, Weldall first, then registry, then model app: a part's new revision goes out only after the one before it is ready. To check what runs, compare the running digest with the manifest:
 
 ```sh
 revision=$(gcloud run services describe weldall --project PROJECT --region REGION --format='value(status.latestReadyRevisionName)')

@@ -47,6 +47,8 @@ resource "google_service_account" "registry" {
   project      = var.project
   account_id   = "registry-run"
   display_name = "Weldall registry on Cloud Run"
+
+  depends_on = [google_project_service.this]
 }
 
 resource "google_project_iam_member" "registry" {
@@ -91,6 +93,8 @@ resource "google_secret_manager_secret" "registry" {
       }
     }
   }
+
+  depends_on = [google_project_service.this]
 }
 
 resource "google_secret_manager_secret_iam_member" "registry" {

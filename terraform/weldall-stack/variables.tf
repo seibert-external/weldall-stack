@@ -141,6 +141,12 @@ variable "registry_github" {
   default = null
 }
 
+variable "registry_scopes" {
+  description = "Further scopes on the registry's resource in the generated registry.yml, such as the scopes people share agents with. Declare them in your own Weldall configuration."
+  type        = list(string)
+  default     = []
+}
+
 variable "registry_reverification_days" {
   description = "Days after which owners confirm an agent or app again (15 to 3650). Null: nothing expires."
   type        = number
@@ -193,6 +199,12 @@ variable "model_app_daily_token_limits" {
   }
 }
 
+variable "model_app_scopes" {
+  description = "Further scopes on the model app's resource in the generated model-app.yml, such as the scope of a model that only some people get. Declare them in your own Weldall configuration."
+  type        = list(string)
+  default     = []
+}
+
 variable "model_app_min_instances" {
   description = "Instances Cloud Run keeps running for the model app, 0 or 1."
   type        = number
@@ -208,4 +220,9 @@ variable "model_app_concurrency" {
   description = "Requests one model app instance handles at the same time. Model calls stream for a long time, so this caps how many people chat at once."
   type        = number
   default     = 80
+
+  validation {
+    condition     = var.model_app_concurrency >= 1 && var.model_app_concurrency <= 1000 && floor(var.model_app_concurrency) == var.model_app_concurrency
+    error_message = "model_app_concurrency must be a whole number from 1 to 1000."
+  }
 }

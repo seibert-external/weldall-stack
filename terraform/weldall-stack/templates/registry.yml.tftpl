@@ -4,13 +4,13 @@ scopes:
   registry_agents:
     key: registry:agents
     description: Keep and share agents in the registry
+  registry_admin:
+    key: registry:admin
+    description: Delete any agent, see every app and assign owners
 %{ if github ~}
   registry_publish:
     key: registry:publish
     description: Create apps and change your own
-  registry_admin:
-    key: registry:admin
-    description: See every app and agent, assign owners, delete agents
 %{ endif ~}
 
 resources:
@@ -28,10 +28,13 @@ resources:
       - ${url}/api
     scopes:
       - registry:agents
+      - registry:admin
 %{ if github ~}
       - registry:publish
-      - registry:admin
 %{ endif ~}
+%{ for scope in scopes ~}
+      - ${scope}
+%{ endfor ~}
 
 machines:
   registry_machine:
@@ -44,8 +47,8 @@ machines:
         alg: ES256
         use: sig
         crv: ${jwk.crv}
-        x: ${jwk.x}
-        y: ${jwk.y}
+        x: "${jwk.x}"
+        y: "${jwk.y}"
     resources:
       - registry
     scopes:

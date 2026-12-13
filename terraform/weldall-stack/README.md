@@ -8,8 +8,8 @@ Terraform module for Weldall with its parts on Google Cloud: the Weldall server 
 |---|---|---|
 | Weldall | always | everything in `../weldall-server`: Cloud SQL instance, service account, seven secrets, Cloud Run service, optionally load balancer and discovery proxy |
 | Registry | `registry` | service account `registry-run`, database `registry`, four secrets (six with `registry_github`), Cloud Run service `weldall-registry` |
-| Model app | `model_app` | service account `model-app` with a custom role for model calls only, database `model_app`, five secrets, Cloud Run service `model-app` |
-| Images | always | Artifact Registry remote repository `dockerhub` for Docker Hub; Cloud Run's own Docker Hub mirror does not always find new tags |
+| Model app | `model_app` | service account `model-app` with a custom role for model calls only, database `model_app`, five secrets plus one per OpenAI-compatible provider, Cloud Run service `model-app` |
+| Images | always | Artifact Registry remote repository `dockerhub` for Docker Hub; Cloud Run's own Docker Hub mirror does not always find new tags. If the project already has a repository of that name, import it before the first apply: `terraform import module.stack.google_artifact_registry_repository.dockerhub projects/PROJECT/locations/REGION/repositories/dockerhub` |
 
 Each part has its own database user without a password, through the Cloud SQL Auth Proxy as in `../weldall-server`. Registry and model app are public on their `run.app` URLs and check Weldall's tokens themselves. Further parts, such as automations and artifacts, come as further switches once they have a published image.
 
@@ -38,7 +38,7 @@ All commands run in `terraform/weldall`.
 2. **State bucket**, once: `./run.sh bootstrap`, then `./run.sh init`.
 3. **Stage 1:** `terraform apply` with `deploy_services = false`. Everything except the Cloud Run services is built. With a domain, the output `stack.issuer_url` is final now and the A record can be set (see `../weldall-server/README.md`, "Own domain").
 4. **Keys and grants:** `./run.sh prepare`. It generates the keys of Weldall, the registry and the model app in Secret Manager and runs the one-time database grant of every part, before any of them starts. Nothing is printed.
-5. **By hand, only if used:** the API key of each OpenAI-compatible provider (`terraform output -json stack | jq .provider_key_secrets` names the secrets), the GitHub App's key for the registry (`registry-github-private-key`), and with `install` the login app's client secret (`weldall-install-oidc-client-secret`):
+5. **By hand, only if used:** the API key of each OpenAI-compatible provider (`terraform output -json stack | jq .provider_key_secrets` names the secrets, which stage 1 created), the GitHub App's key for the registry (`registry-github-private-key`), and with `install` the login app's client secret (`weldall-install-oidc-client-secret`):
 
    ```sh
    gcloud secrets versions add SECRET --project "$PROJECT" --data-file=-   # paste, then Ctrl-D
@@ -46,7 +46,7 @@ All commands run in `terraform/weldall`.
 6. **Stage 2:** set `deploy_services = true` and `terraform apply`. Weldall starts first, then the registry, then the model app.
 7. **Check:** `./run.sh verify` checks Weldall (issuer, migrations, database users). `curl "$(terraform output -json stack | jq -r .registry_url)/health"` and the same for `model_app_url` answer `{"status":"ok"}`.
 8. **Install Weldall** with the browser installer or `install`, as in `../weldall-server/README.md`.
-9. **Register the parts in Weldall.** `./run.sh config DIR` writes `registry.yml` and `model-app.yml` into `DIR`, for example `weldall/stack` in your Weldall configuration workspace (`weldall init`). They declare each part as a resource with its scopes and its machine client with the public key. In `weldall.yml`, point the client policy to the model app:
+9. **Register the parts in Weldall.** `./run.sh config DIR` writes `registry.yml` and `model-app.yml` into `DIR`, for example `weldall/stack` in your Weldall configuration workspace (`weldall init`). They declare each part as a resource with its scopes and its machine client with the public key. Do not edit them: they are overwritten on the next run. Further scopes on a resource come from `registry_scopes` and `model_app_scopes`; declare those scopes in a file of your own. In `weldall.yml`, point the client policy to the model app:
 
    ```yaml
    cli:
@@ -56,13 +56,13 @@ All commands run in `terraform/weldall`.
    ```
 
    Run `weldall plan`: it shows each resource with its scopes, which is the moment to check what the parts may do. Then `weldall up`, and commit the YAML and the lockfile.
-10. **People:** give `registry:agents` and `model-app:use` to the people who may use the parts, as assignments in the Weldall configuration or in Weldall's administration. For a model behind a scope of its own, declare that scope and add it to the model app's resource.
+10. **People:** give `registry:agents` and `model-app:use` to the people who may use the parts, and `registry:admin` to those who may delete anyone's agent, as assignments in the Weldall configuration or in Weldall's administration. People share agents through scopes: a scope they share with must be on the registry's resource (`registry_scopes`), and if it belongs to another resource, that resource must also be in the registry machine client's `resources`. A model behind a scope of its own needs that scope in `model_app_scopes`.
 
 That is two applies and one script; step 5 only for what you use.
 
 ## Upgrade
 
-Raise `stack_version` and apply. Each part migrates its database when it starts; the apply rolls out the parts in the manifest's `upgrade-order` and stops at the first revision that does not become ready. Take a backup first. For a rollback see the manifest README and `../weldall-server/README.md`, "Rollback". `digest_overrides` replaces one part's digest, for a fix that is not in a stack version yet.
+Raise `stack_version` and apply. Each part migrates its database when it starts; the apply rolls out Weldall, then the registry, then the model app (the manifests' `upgrade-order`) and stops at the first revision that does not become ready. Take a backup first. For a rollback see the manifest README and `../weldall-server/README.md`, "Rollback". `digest_overrides` replaces one part's digest, for a fix that is not in a stack version yet.
 
 When the generated configuration changes (another URL, a rotated machine key), run `./run.sh config DIR` again, then `weldall plan` and `weldall up`.
 

@@ -16,7 +16,7 @@ locals {
     WELDALL_MACHINE_PUBLIC_JWK    = "model-app-machine-public-jwk"
   } : {}
 
-  # One API key per OpenAI-compatible provider, created by hand.
+  # One API key per OpenAI-compatible provider; its value is added by hand.
   # Environment variable: MODEL_APP_PROVIDER_<ID>_API_KEY, upper case, "-" as "_".
   model_app_provider_keys = var.model_app ? {
     for p in var.model_providers : "MODEL_APP_PROVIDER_${upper(replace(p.id, "-", "_"))}_API_KEY" => "model-app-provider-${p.id}-api-key"
@@ -46,6 +46,8 @@ resource "google_service_account" "model_app" {
   project      = var.project
   account_id   = "model-app"
   display_name = "Weldall model app"
+
+  depends_on = [google_project_service.this]
 }
 
 # Only what a model call needs. roles/aiplatform.user would also allow deploying and
@@ -57,6 +59,8 @@ resource "google_project_iam_custom_role" "model_app_predict" {
   role_id     = "modelAppPredict"
   title       = "Model app predict"
   permissions = ["aiplatform.endpoints.predict"]
+
+  depends_on = [google_project_service.this]
 }
 
 resource "google_project_iam_member" "model_app" {
@@ -72,7 +76,7 @@ resource "google_project_iam_member" "model_app" {
 }
 
 resource "google_secret_manager_secret" "model_app" {
-  for_each = local.model_app_secrets
+  for_each = merge(local.model_app_secrets, local.model_app_provider_keys)
 
   project   = var.project
   secret_id = each.value
@@ -84,18 +88,17 @@ resource "google_secret_manager_secret" "model_app" {
       }
     }
   }
+
+  depends_on = [google_project_service.this]
 }
 
-# Provider keys are created by hand before stage 2, so their grants come with the service.
 resource "google_secret_manager_secret_iam_member" "model_app" {
-  for_each = merge(local.model_app_secrets, var.deploy_services ? local.model_app_provider_keys : {})
+  for_each = merge(local.model_app_secrets, local.model_app_provider_keys)
 
   project   = var.project
-  secret_id = each.value
+  secret_id = google_secret_manager_secret.model_app[each.key].secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = google_service_account.model_app[0].member
-
-  depends_on = [google_secret_manager_secret.model_app]
 }
 
 resource "google_sql_user" "model_app" {
@@ -173,7 +176,7 @@ resource "google_cloud_run_v2_service" "model_app" {
           name = env.key
           value_source {
             secret_key_ref {
-              secret  = env.value
+              secret  = google_secret_manager_secret.model_app[env.key].secret_id
               version = "latest"
             }
           }

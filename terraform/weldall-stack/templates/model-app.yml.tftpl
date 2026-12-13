@@ -18,6 +18,9 @@ resources:
       - ${url}/api
     scopes:
       - model-app:use
+%{ for scope in scopes ~}
+      - ${scope}
+%{ endfor ~}
       # The model app asks Weldall whether a person still holds weldall:login; Weldall
       # answers only for scopes attached to the resource.
       - weldall:login
@@ -33,8 +36,8 @@ machines:
         alg: ES256
         use: sig
         crv: ${jwk.crv}
-        x: ${jwk.x}
-        y: ${jwk.y}
+        x: "${jwk.x}"
+        y: "${jwk.y}"
     resources:
       - model-app
     scopes:
