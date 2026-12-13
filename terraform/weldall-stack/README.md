@@ -56,7 +56,7 @@ All commands run in `terraform/weldall`.
    ```
 
    Run `weldall plan`: it shows each resource with its scopes, which is the moment to check what the parts may do. Then `weldall up`, and commit the YAML and the lockfile.
-10. **People:** give `registry:agents` and `model-app:use` to the people who may use the parts, and `registry:admin` to those who may delete anyone's agent, as assignments in the Weldall configuration or in Weldall's administration. People share agents through scopes: a scope they share with must be on the registry's resource (`registry_scopes`), and if it belongs to another resource, that resource must also be in the registry machine client's `resources`. A model behind a scope of its own needs that scope in `model_app_scopes`.
+10. **People:** give `registry:agents` and `model-app:use` to the people who may use the parts, and `registry:admin` to those who may delete anyone's agent, as assignments in the Weldall configuration or in Weldall's administration. People share agents through scopes: declare the scopes they share with in a file of your own and list them in `registry_scopes`, so that they are on the registry's resource. A model behind a scope of its own needs that scope in `model_app_scopes`.
 
 That is two applies and one script; step 5 only for what you use.
 

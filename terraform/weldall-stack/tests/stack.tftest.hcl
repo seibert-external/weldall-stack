@@ -49,7 +49,12 @@ run "stage_2_deploys_by_digest_and_writes_config" {
   command = apply
 
   variables {
-    deploy_services = true
+    deploy_services  = true
+    model_app_scopes = ["model-app:premium"]
+    model_providers = [{
+      id     = "local-llm", type = "openai", displayName = "Local", baseUrl = "https://llm.example.com/v1",
+      models = [{ id = "m", displayName = "M", supportsVision = false, contextLimit = 128000 }]
+    }]
   }
 
   assert {
@@ -67,6 +72,14 @@ run "stage_2_deploys_by_digest_and_writes_config" {
   assert {
     condition     = strcontains(output.weldall_config["registry.yml"], "resourceIdentifier: https://weldall-registry-123456789012.europe-west3.run.app/api")
     error_message = "registry.yml must name the registry's URL."
+  }
+  assert {
+    condition     = strcontains(output.weldall_config["model-app.yml"], "- model-app:premium")
+    error_message = "model_app_scopes must be on the model app's resource."
+  }
+  assert {
+    condition     = google_secret_manager_secret.model_app["MODEL_APP_PROVIDER_LOCAL_LLM_API_KEY"].secret_id == "model-app-provider-local-llm-api-key"
+    error_message = "Each OpenAI-compatible provider gets its key secret from Terraform."
   }
 }
 
