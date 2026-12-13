@@ -48,7 +48,7 @@ jobs:
       - name: Values from the manifest
         run: |
           version=$(yq .images.weldall.version "../../$MANIFEST")
-          # Cloud SQL keeps a deleted instance's name blocked for up to a week: one name per run.
+          # Cloud SQL keeps a deleted instance's name blocked for up to a week: one name per attempt.
           cat > terraform.tfvars <<EOF
           project                = "$PROJECT"
           region                 = "$REGION"
@@ -58,7 +58,7 @@ jobs:
           sql_proxy_version      = "2.28.0"
           deploy_services        = false
           deploy_discovery_proxy = false
-          instance_name          = "weldall-$GITHUB_RUN_ID"
+          instance_name          = "weldall-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           db_tier                = "db-f1-micro"
           deletion_protection    = false
           sql_data_access_logs   = false
@@ -67,7 +67,7 @@ jobs:
       - name: Stage 1
         run: |
           terraform init -input=false -backend-config="bucket=${PROJECT}-tfstate" \
-            -backend-config="prefix=candidate/${GITHUB_RUN_ID}"
+            -backend-config="prefix=candidate/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           terraform apply -input=false -auto-approve
 
       - name: Secrets and database grant
@@ -88,8 +88,8 @@ jobs:
           want=$(yq .images.weldall.digest "../../$MANIFEST")
           revision=$(gcloud run services describe weldall --project "$PROJECT" --region "$REGION" \
             --format="value(status.latestReadyRevisionName)")
-          got=$(gcloud run revisions describe "$revision" --project "$PROJECT" --region "$REGION" \
-            --format="value(status.imageDigest)")
+          got=$(gcloud run revisions describe "$revision" --project "$PROJECT" --region "$REGION" --format=json \
+            | jq -r '.status.containerStatuses[] | select(.name == "weldall") | .imageDigest')
           echo "manifest: ${want}"
           echo "running:  ${got}"
           [ "${got##*@}" = "$want" ]

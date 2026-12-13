@@ -48,6 +48,7 @@ for part in weldall registry model-app; do
     weldall=$tag
   else
     required=$(requires_weldall "$repo" "$digest")
+    [ -z "$required" ] || [[ "$required" =~ $semver ]] || { echo "unexpected label on $repo:$tag" >&2; exit 1; }
     if [ -n "$required" ] && newer "$weldall" "$required"; then
       echo "$part $tag requires Weldall $required, candidate has $weldall: kept at $current" >&2
       continue
@@ -65,7 +66,7 @@ if cmp -s <(yq 'del(.stack)' "$latest") <(yq 'del(.stack)' "$new"); then
 fi
 
 # Stack versions are YEAR.MONTH.N, N counting up within the month.
-month=$(date -u +%Y.%m)
+month=$(date -u +%Y.%-m)
 last=$(yq .stack "$latest")
 if [ "${last%.*}" = "$month" ]; then stack="$month.$((${last##*.} + 1))"; else stack="$month.1"; fi
 STACK=$stack yq -i '.stack = strenv(STACK)' "$new"

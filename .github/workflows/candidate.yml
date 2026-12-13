@@ -20,7 +20,9 @@ jobs:
 
       - name: Write candidate
         id: candidate
-        run: echo "file=$(.github/scripts/candidate.sh)" >> "$GITHUB_OUTPUT"
+        run: |
+          file=$(.github/scripts/candidate.sh)
+          echo "file=${file}" >> "$GITHUB_OUTPUT"
 
       - name: Open pull request
         if: steps.candidate.outputs.file != ''
@@ -31,17 +33,19 @@ jobs:
           stack=$(yq .stack "$FILE")
           # One branch per content: an unchanged candidate is not opened twice.
           branch="candidate/${stack}-$(sha256sum "$FILE" | cut -c1-8)"
-          if git ls-remote --exit-code origin "refs/heads/${branch}" >/dev/null; then
-            echo "${branch} exists"
+          if [ -n "$(gh pr list --head "$branch" --state all --json number --jq '.[]')" ]; then
+            echo "pull request for ${branch} exists"
             exit 0
           fi
           previous=$(ls manifest/*.yaml | sort -V | tail -n 2 | head -n 1)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$branch"
-          git add "$FILE"
-          git commit -m "Candidate stack ${stack}"
-          git push origin "$branch"
+          if ! git ls-remote --exit-code origin "refs/heads/${branch}" >/dev/null; then
+            git switch -c "$branch"
+            git add "$FILE"
+            git commit -m "Candidate stack ${stack}"
+            git push origin "$branch"
+          fi
           {
             echo "Changes against \`${previous}\`:"
             echo
