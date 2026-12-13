@@ -45,6 +45,7 @@ module "stack" {
   model_app_daily_token_limits = var.model_app_daily_token_limits
   model_app_scopes             = var.model_app_scopes
   model_app_min_instances      = var.model_app_min_instances
+  model_app_max_instances      = var.model_app_max_instances
   model_app_concurrency        = var.model_app_concurrency
 }
 
@@ -152,9 +153,13 @@ variable "model_app_min_instances" {
   type    = number
   default = 0
 }
+variable "model_app_max_instances" {
+  type    = number
+  default = 1
+}
 variable "model_app_concurrency" {
   type    = number
-  default = 80
+  default = 250
 }
 
 output "stack" {

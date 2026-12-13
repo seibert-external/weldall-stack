@@ -97,8 +97,10 @@ model_providers = [
 # model_app_daily_token_limit  = 2000000
 # model_app_daily_token_limits = { "model-app:heavy" = 20000000 }
 
-# Runtime. Weldall and the model app run as exactly one instance each; 1 keeps it running.
+# Runtime. Weldall runs as exactly one instance; 1 keeps it running. The model app scales
+# up to model_app_max_instances (above 1 with model app 0.2.0 or newer).
 # weldall_min_instances   = 0
 # weldall_memory          = "512Mi"
 # model_app_min_instances = 0
-# model_app_concurrency   = 80
+# model_app_max_instances = 1
+# model_app_concurrency   = 250

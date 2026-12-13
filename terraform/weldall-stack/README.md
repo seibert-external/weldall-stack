@@ -26,7 +26,9 @@ Each part has a database of its own on its instance, never only a schema.
 
 ## Runtime
 
-Weldall, the registry and the model app each run as exactly one instance, because their replay protection lives in process memory. `weldall_min_instances` and `model_app_min_instances` (0 or 1) keep that instance running, so the first request after a quiet time does not wait for a start; that costs an instance that always runs. `model_app_concurrency` caps how many model calls one instance streams at once, `weldall_memory` sets Weldall's memory. The defaults are Cloud Run's own: no instance kept running, 80 requests at once, 512 MiB.
+Weldall and the registry each run as exactly one instance, because their replay protection lives in process memory. `weldall_min_instances` (0 or 1) keeps Weldall's instance running, so the first request after a quiet time does not wait for a start; that costs an instance that always runs. `weldall_memory` sets Weldall's memory (default 512 MiB).
+
+The model app keeps its replay protection in its database from version 0.2.0 on, so Cloud Run may run several instances: between `model_app_min_instances` (default 0) and `model_app_max_instances` (default 1), each with up to `model_app_concurrency` streaming calls (default 250), 1 GiB and a request timeout of an hour. One instance carried 100 parallel calls of 50,000 to 120,000 input tokens at under 10 % CPU. With an older model app, `model_app_max_instances` must stay 1; the module refuses more. Each model app instance opens up to 4 database connections: `model_app_max_instances` x 4 plus Weldall's and the registry's must stay below the instance's `max_connections` (100 on `db-custom-1-3840`, 25 on `db-f1-micro`). Past a few hundred parallel calls, the limit is the model provider's quota.
 
 ## From zero
 

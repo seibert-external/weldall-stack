@@ -124,3 +124,30 @@ run "separate_parts_instance" {
     error_message = "With a separate instance, the parts' databases live on weldall-db-parts."
   }
 }
+
+run "model_app_scales_from_0_2_0" {
+  command = apply
+
+  variables {
+    stack_version           = "2026.12.2"
+    deploy_services         = true
+    model_app_max_instances = 4
+  }
+
+  assert {
+    condition     = google_cloud_run_v2_service.model_app[0].template[0].scaling[0].max_instance_count == 4
+    error_message = "With model app 0.2.0, the model app scales to model_app_max_instances."
+  }
+}
+
+run "model_app_older_than_0_2_0_stays_at_one" {
+  command = plan
+
+  variables {
+    stack_version           = "2026.12.1"
+    deploy_services         = true
+    model_app_max_instances = 4
+  }
+
+  expect_failures = [google_cloud_run_v2_service.model_app]
+}

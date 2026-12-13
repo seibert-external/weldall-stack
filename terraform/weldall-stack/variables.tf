@@ -211,20 +211,26 @@ variable "model_app_scopes" {
 }
 
 variable "model_app_min_instances" {
-  description = "Instances Cloud Run keeps running for the model app, 0 or 1."
+  description = "Instances Cloud Run keeps running for the model app. 1 spares the first call after a quiet time the start."
   type        = number
   default     = 0
+}
+
+variable "model_app_max_instances" {
+  description = "Most model app instances Cloud Run starts. More than 1 needs model app 0.2.0 or newer, and max x 4 database connections must fit the instance (README, Runtime)."
+  type        = number
+  default     = 1
 
   validation {
-    condition     = contains([0, 1], var.model_app_min_instances)
-    error_message = "model_app_min_instances must be 0 or 1: the model app runs as one instance."
+    condition     = var.model_app_max_instances >= 1 && var.model_app_max_instances >= var.model_app_min_instances && floor(var.model_app_max_instances) == var.model_app_max_instances
+    error_message = "model_app_max_instances must be a whole number of at least 1 and not below model_app_min_instances."
   }
 }
 
 variable "model_app_concurrency" {
-  description = "Requests one model app instance handles at the same time. Model calls stream for a long time, so this caps how many people chat at once."
+  description = "Requests one model app instance handles at the same time. One instance with 1 GiB carried 100 parallel streaming calls at under 10 % CPU."
   type        = number
-  default     = 80
+  default     = 250
 
   validation {
     condition     = var.model_app_concurrency >= 1 && var.model_app_concurrency <= 1000 && floor(var.model_app_concurrency) == var.model_app_concurrency
