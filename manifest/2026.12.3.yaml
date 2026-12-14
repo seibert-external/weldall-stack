@@ -1,0 +1,17 @@
+stack: 2026.12.3
+images:
+  weldall:
+    image: docker.io/seibertgroup/weldall
+    version: 0.19.1
+    digest: sha256:f19b15ae3c0bd2c2d6018c00a0831e58ecc6a6db482105116c7df664c78555be
+  registry:
+    image: docker.io/seibertgroup/weldall-registry
+    version: 0.1.1
+    digest: sha256:6a8db1bf8561c808b9373da18e54fbbc9c280fd4b5296340dd1d45a89e7adbdd
+  model-app:
+    image: docker.io/seibertgroup/weldall-model-app
+    version: 0.2.0
+    digest: sha256:356d01539af7efd44d34ab6c6a41a8671a944fc899cdaffcca25905693b30208
+cli: 0.32.0
+client-minimum: 1.63.1
+upgrade-order: [weldall, registry, model-app]
