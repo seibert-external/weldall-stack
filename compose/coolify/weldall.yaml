@@ -1,0 +1,42 @@
+# Weldall and its PostgreSQL as one Coolify application. Coolify's proxy routes the domain to
+# port 3000; no port is published. Variables come from setup.sh. Steps: README.md.
+services:
+  # Exactly one container: part of the replay protection lives in process memory.
+  weldall:
+    image: ${WELDALL_IMAGE:?Run setup.sh}
+    restart: unless-stopped
+    environment:
+      WELDALL_DEPLOYMENT_MODE: production
+      WELDALL_ISSUER: https://${WELDALL_DOMAIN:?Run setup.sh}
+      POSTGRES_URL: postgresql://weldall:${POSTGRES_PASSWORD:?Run setup.sh}@postgres:5432/weldall
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Run setup.sh}
+      WELDALL_SETUP_TOKEN: ${WELDALL_SETUP_TOKEN:?Run setup.sh}
+      WELDALL_CREDENTIAL_ENCRYPTION_KEY: ${WELDALL_CREDENTIAL_ENCRYPTION_KEY:?Run setup.sh}
+      WELDALL_CONNECTOR_KEK: ${WELDALL_CONNECTOR_KEK:?Run setup.sh}
+      WELDALL_SIGNING_PRIVATE_JWK: ${WELDALL_SIGNING_PRIVATE_JWK:?Run setup.sh}
+      WELDALL_SIGNING_PUBLIC_JWK: ${WELDALL_SIGNING_PUBLIC_JWK:?Run setup.sh}
+      WELDALL_SIGNING_KID: ${WELDALL_SIGNING_KID:?Run setup.sh}
+    expose: ["3000"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16.13-bookworm@sha256:472efd9a66f2b2f1a5aeb18b28de74332e6ef88c2b93a1a5d812fb6db67a5f60
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: weldall
+      POSTGRES_USER: weldall
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run setup.sh}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - backups:/backups
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U weldall -d weldall"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:
+  backups:

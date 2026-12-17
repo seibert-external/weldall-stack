@@ -15,3 +15,6 @@ compose/weldall-server/.model-app.*
 compose/weldall-server/model-app.env
 compose/weldall-server/model-providers.json
 compose/weldall-server/weldall-config/
+compose/coolify/*.env
+compose/coolify/model-app.yml
+compose/coolify/.setup.*
