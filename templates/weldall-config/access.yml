@@ -1,0 +1,6 @@
+# Who may use what, by email address. weldall:login allows signing in.
+emailAssignments:
+  alice:
+    email: alice@example.com
+    scopes:
+      - weldall:login

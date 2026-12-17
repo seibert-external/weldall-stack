@@ -23,7 +23,7 @@ Under **Administration > Connectors > Add connector > Google Workspace**:
 - **Allowed permissions**: **Read your mail**, **View calendars** and **View your Drive files**
 - **Required Weldall scopes**: empty to offer it to everyone who can sign in, or a scope to limit it
 
-Then enable the connector.
+Then enable the connector. To keep it in the [configuration repository](weldall-config.md), run `./iac.sh import connector google --as connector.google` there; the secret stays in Weldall.
 
 ## 3. Connect and check (each person)
 

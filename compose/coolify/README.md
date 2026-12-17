@@ -51,7 +51,11 @@ The JSON's `issuer` is your URL, and the log of `weldall` in Coolify says `All m
 
 Then set up the login and the first administrator as in [step 3 of the one-server guide](../weldall-server/README.md#3-login-and-first-administrator-person). `WELDALL_SETUP_TOKEN` is in the password manager.
 
-## 4. Nightly backup
+## 4. Configuration repository
+
+Follow [Weldall configuration as code](../../docs/weldall-config.md). It gives people the right to sign in and is the base for the next steps.
+
+## 5. Nightly backup
 
 Add a **Scheduled Task** to the application, with the container `postgres` and the frequency `15 2 * * *`:
 
@@ -79,11 +83,11 @@ psql -U $db -d template1 -v ON_ERROR_STOP=1 \
 
 Then restart the application in Coolify. The replaced database stays as `weldall_old` until the next successful restore. Try this once before people use Weldall.
 
-## 5. Microsoft 365 or Google Workspace
+## 6. Microsoft 365 or Google Workspace
 
 See [Connect Microsoft 365](../../docs/microsoft-365.md) or [Connect Google Workspace](../../docs/google-workspace.md).
 
-## 6. Model app (optional)
+## 7. Model app (optional)
 
 It gives people language models in the Weldall client through one API key, for example of SeibertGPT. It is a second application in Coolify with its own database, so it never gets Weldall's secrets. You need a second DNS record, for example `models.example.com`, and the API key; its plan and limits are shared by everyone.
 

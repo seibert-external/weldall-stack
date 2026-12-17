@@ -181,6 +181,8 @@ Then open the issuer URL and run the installer as described in the Weldall docs,
 gcloud secrets versions access latest --secret weldall-setup-token --project "$PROJECT" | pbcopy
 ```
 
+After the first administrator can sign in, continue with [Weldall configuration as code](../../docs/weldall-config.md).
+
 ## Own domain
 
 By default Weldall runs at its `run.app` URL. With `domain = "weldall.example.com"`, the module puts a global external Application Load Balancer in front of the service:
