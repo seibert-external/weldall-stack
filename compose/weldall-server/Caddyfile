@@ -1,0 +1,5 @@
+# Caddyfile
+{$WELDALL_DOMAIN} {
+	encode
+	reverse_proxy weldall:3000
+}
