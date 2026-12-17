@@ -15,4 +15,4 @@ for database in $databases; do
   mv "$file.part" "$file"
   echo "$file"
 done
-find backups -name '*.dump' -mtime +14 -delete
+find backups \( -name 'weldall-*.dump' -o -name 'model_app-*.dump' \) -mtime +14 -delete

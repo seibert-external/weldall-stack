@@ -7,7 +7,7 @@ Weldall must be installed and people must be able to sign in. The rules for a co
 ## 1. Host name and API key (Person)
 
 - A second DNS record, for example `models.example.com`, that points to the same server. Clients store this address, so choose the final name now.
-- An API key of the provider. Everyone's calls go through this one key and share its limits, so choose a plan that fits the number of people.
+- An API key of the provider. Everyone's calls go through this one key and share its limits, so choose a plan that fits the number of people. At SeibertGPT the number of parallel requests matters most; further requests wait and are then refused with `429`.
 
 ## 2. Prepare
 
@@ -40,7 +40,7 @@ curl -fsS https://models.example.com/health
 curl -s -o /dev/null -w '%{http_code}\n' https://models.example.com/api/models
 ```
 
-The answers are `{"status":"ok"}` and `401`, because nobody is signed in. If the model app does not start, `docker compose logs model-app` names the variable that is missing or wrong, never its value.
+The answers are `{"status":"ok"}` and `401`, because nobody is signed in. If the model app does not start, `docker compose logs model-app` names the variable that is missing or wrong, never its value. `/health` does not check the database; `docker compose logs model-app` must not show `usage_write_failed`.
 
 **Person:** store a copy of `model-app.env` and the new `.env` in the password manager.
 
@@ -66,6 +66,7 @@ The registration is applied with the Weldall CLI from a computer, not from the s
 
    ```sh
    npm install --global @weldall/cli@X.Y.Z
+   mkdir -p ~/weldall-config && cd ~/weldall-config && git init
    weldall init --name example --issuer https://weldall.example.com
    ```
 
@@ -98,6 +99,8 @@ The registration is applied with the Weldall CLI from a computer, not from the s
    weldall up
    ```
 
+   `weldall up` asks before it applies. An agent has no terminal for that: it shows the person the plan and runs `weldall up --yes` only after their approval.
+
    On a new workspace the plan creates one scope, one resource and one machine client and updates `cli.default`. Commit the workspace, including `weldall.lock.yml`; it holds no secrets.
 
 ## 5. Give access and check
@@ -107,7 +110,7 @@ The registration is applied with the Weldall CLI from a computer, not from the s
 ```sh
 weldall config set-issuer https://weldall.example.com
 weldall login
-weldall request https://models.example.com/api/models
+weldall request --scope model-app:use https://models.example.com/api/models
 ```
 
 The answer lists the models. Then open the Weldall client, sign in and send a chat message.
@@ -116,9 +119,9 @@ The answer lists the models. Then open the Weldall client, sign in and send a ch
 
 - **Change models or providers:** edit `model-providers.json`, then `docker compose up -d --wait --force-recreate model-app`.
 - **Limit use:** add `MODEL_APP_DAILY_TOKEN_LIMIT=2000000` to `model-app.env`, the most tokens one person may use per day, and run the same command.
-- **Backup and restore:** `backup.sh` also dumps `model_app`, which holds audit events and usage records. `restore.sh` restores the database named in the file name.
+- **Backup and restore:** `backup.sh` also dumps `model_app`, which holds audit events and usage records. `restore.sh` restores the database named in the file name. On a rebuilt server, put `.env` and `model-app.env` back, start, then restore both dumps.
 - **Upgrade:** Weldall first, as in [Upgrade and roll back](../compose/weldall-server/README.md#upgrade-and-roll-back), then `MODEL_APP_IMAGE` in `.env` in the same way. Running model calls are cut off when the model app restarts.
 
 ## Tested
 
-Locally, with Weldall 0.22.1, model app 0.2.0 and CLI 0.34.0: preparation, start, the registration with `weldall up`, the model app's own login at Weldall, backup and restore of both databases. Not tested yet: a signed-in person, a model call to SeibertGPT, and a public server.
+Locally, with Weldall 0.22.1, model app 0.2.0 and CLI 0.34.0: preparation, start, the registration with `weldall up`, the model app's own login at Weldall, backup and restore of both databases, also into an empty PostgreSQL. Not tested yet: a signed-in person, a model call to SeibertGPT, and a public server.
