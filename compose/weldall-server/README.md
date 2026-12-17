@@ -44,7 +44,7 @@ The log says `All migrations have been successfully applied.`, and the JSON's `i
 
 ## 3. Login and first administrator (Person)
 
-1. Register the login app at your identity provider. For Microsoft: [How to: Entra ID](https://docs.weldall.ai/entra-id/). Its redirect URI is `https://weldall.example.com/api/auth/callback/00000000-0000-4000-8000-000000000001`.
+1. Register the login app at your identity provider. For Microsoft: [How to: Entra ID](https://docs.weldall.ai/entra-id/). For Google: [Sign in to Weldall with Google](../../docs/google-workspace.md#sign-in-to-weldall-with-google). The redirect URI is `https://weldall.example.com/api/auth/callback/00000000-0000-4000-8000-000000000001`.
 2. Open `https://weldall.example.com/setup` and fill in the form, see [How to: Run the installer](https://docs.weldall.ai/installer/). The operator setup token is `WELDALL_SETUP_TOKEN` in `.env`.
 3. Under **Administration > Email assignments**, give `weldall:login` to the people who may use Weldall.
 
@@ -57,9 +57,9 @@ echo '15 2 * * * root /opt/weldall-stack/compose/weldall-server/backup.sh' > /et
 
 `backup.sh` writes a dump to `backups/` and deletes dumps older than 14 days. The dumps are on the same server; the provider's server backups are the copy elsewhere. Those also contain `.env`, so protect them like the keys. Try `./restore.sh backups/FILE.dump` once before people use Weldall.
 
-## 5. Microsoft 365
+## 5. Microsoft 365 or Google Workspace
 
-See [Connect Microsoft 365](../../docs/microsoft-365.md).
+See [Connect Microsoft 365](../../docs/microsoft-365.md) or [Connect Google Workspace](../../docs/google-workspace.md).
 
 ## Upgrade and roll back
 
