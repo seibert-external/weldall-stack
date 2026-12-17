@@ -1,0 +1,32 @@
+# Adds the model app to compose.yaml. setup-model-app.sh turns it on through COMPOSE_FILE in
+# .env. Steps: ../../docs/model-app-one-server.md.
+services:
+  caddy:
+    environment:
+      MODEL_APP_DOMAIN: ${MODEL_APP_DOMAIN:?Run setup-model-app.sh}
+    volumes:
+      - ./model-app.caddy:/etc/caddy/sites/model-app.caddy:ro
+    networks:
+      default:
+        # The model app reaches Weldall through Caddy without leaving the server.
+        aliases: ["${WELDALL_DOMAIN:?Run setup.sh}"]
+
+  model-app:
+    image: ${MODEL_APP_IMAGE:?Run setup-model-app.sh}
+    platform: linux/amd64
+    restart: unless-stopped
+    # Its own secrets only, so that it never sees Weldall's keys.
+    env_file: model-app.env
+    environment:
+      MODEL_APP_PUBLIC_ORIGIN: https://${MODEL_APP_DOMAIN:?Run setup-model-app.sh}
+      MODEL_APP_DOWNSTREAM_CLIENT_ID: weldall-cli-at-model-app
+      MODEL_APP_SIGNING_KID: model-app-signing-1
+      MODEL_APP_PROVIDERS_FILE: /run/model-providers.json
+      WELDALL_ISSUER: https://${WELDALL_DOMAIN:?Run setup.sh}
+      WELDALL_MACHINE_CLIENT_ID: model-app
+      WELDALL_MACHINE_KID: model-app-machine-1
+    volumes:
+      - ./model-providers.json:/run/model-providers.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
