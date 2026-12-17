@@ -1,0 +1,19 @@
+# Microsoft 365, read-only. The client secret is entered in Weldall, never here.
+connectors:
+  microsoft_365:
+    key: microsoft-365
+    name: Microsoft 365
+    type: microsoft
+    enabled: false # true once the client secret is entered
+    envelopeProvider: LOCAL_ENV
+    requiredScopes: [] # empty: for everyone who can sign in
+    provider:
+      tenantId: 00000000-0000-0000-0000-000000000000
+      clientId: 00000000-0000-0000-0000-000000000000
+      # Exactly the permissions consented in Entra, without openid, profile,
+      # offline_access and User.Read.
+      allowedScopes:
+        - Calendars.Read
+        - Files.Read.All
+        - Mail.Read
+        - Sites.Read.All

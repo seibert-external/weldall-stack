@@ -46,66 +46,28 @@ The answers are `{"status":"ok"}` and `401`, because nobody is signed in. If the
 
 ## 4. Register in Weldall
 
-The registration is applied with the Weldall CLI from a computer, not from the server. Skip the first two steps if you already keep Weldall's configuration as code.
+This needs the configuration repository from [Weldall configuration as code](weldall-config.md). In that repository:
 
-1. Create a key pair for the CLI in a folder outside any repository:
-
-   ```sh
-   mkdir -p ~/.weldall-iac && cd ~/.weldall-iac
-   node -e '
-     const { generateKeyPairSync } = require("node:crypto");
-     const { writeFileSync } = require("node:fs");
-     const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
-     writeFileSync("private.jwk", JSON.stringify(privateKey.export({ format: "jwk" })), { mode: 0o600, flag: "wx" });
-     writeFileSync("public.jwk", JSON.stringify(publicKey.export({ format: "jwk" })));'
-   ```
-
-   **Person:** in Weldall, under **Administration > Machine clients > Register machine**, enter the client ID `iac`, a name, the key ID `iac-1`, the content of `public.jwk` and the scope `weldall:iac`. This key can change Weldall's whole configuration; never print `private.jwk`.
-
-2. Install the CLI in the version of your [stack manifest](../manifest/README.md) (`cli`) and create a workspace in a new, private git repository:
-
-   ```sh
-   npm install --global @weldall/cli@X.Y.Z
-   mkdir -p ~/weldall-config && cd ~/weldall-config && git init
-   weldall init --name example --issuer https://weldall.example.com
-   ```
-
-3. Copy the registration from the server into the workspace:
+1. Copy the registration from the server:
 
    ```sh
    scp root@SERVER:/opt/weldall-stack/compose/weldall-server/weldall-config/model-app.yml weldall/
    ```
 
-4. Tell the clients where the models are. Add to `weldall.yml`:
+2. Tell the clients where the models are. Under `cli.policy` in `weldall.yml`:
 
    ```yaml
-   cli:
-     logoUrl: ""
-     policy:
-       version: 1
-       modelAccess:
-         app: https://models.example.com
+   modelAccess:
+     app: https://models.example.com
    ```
 
-   This block replaces the logo and the default client policy set under Administration. If you set either there, carry the values over first.
+3. Give `model-app:use` to the people who may use the models: add it to their `scopes` in `weldall/access.yml`.
 
-5. Look at the plan, then apply it:
+4. Plan, approval, apply and commit as in [Apply](weldall-config.md#3-apply). The plan creates one scope, one resource and one machine client, and updates `cli.default` and the people's assignments.
 
-   ```sh
-   export WELDALL_M2M_CLIENT_ID=iac WELDALL_M2M_KID=iac-1
-   export WELDALL_M2M_PRIVATE_JWK="$(cat ~/.weldall-iac/private.jwk)"
-   export WELDALL_M2M_PUBLIC_JWK="$(cat ~/.weldall-iac/public.jwk)"
-   weldall plan
-   weldall up
-   ```
+## 5. Check
 
-   `weldall up` asks before it applies. An agent has no terminal for that: it shows the person the plan and runs `weldall up --yes` only after their approval.
-
-   On a new workspace the plan creates one scope, one resource and one machine client and updates `cli.default`. Commit the workspace, including `weldall.lock.yml`; it holds no secrets.
-
-## 5. Give access and check
-
-**Person:** under **Administration > Email assignments**, give `model-app:use` to the people who may use the models. Then, signed in with the CLI as one of them:
+As one of these people, on their computer:
 
 ```sh
 weldall config set-issuer https://weldall.example.com

@@ -48,11 +48,13 @@ All commands run in `terraform/weldall`.
 6. **Stage 2:** set `deploy_services = true` and `terraform apply`. Weldall starts first, then the registry, then the model app.
 7. **Check:** `./run.sh verify` checks Weldall (issuer, migrations, database users). `curl "$(terraform output -json stack | jq -r .registry_url)/health"` and the same for `model_app_url` answer `{"status":"ok"}`.
 8. **Install Weldall** with the browser installer or `install`, as in `../weldall-server/README.md`.
-9. **Register the parts in Weldall.** `./run.sh config DIR` writes `registry.yml` and `model-app.yml` into `DIR`, for example `weldall/stack` in your Weldall configuration workspace (`weldall init`). They declare each part as a resource with its scopes and its machine client with the public key. Do not edit them: they are overwritten on the next run. Further scopes on a resource come from `registry_scopes` and `model_app_scopes`; declare those scopes in a file of your own. In `weldall.yml`, point the client policy to the model app:
+9. **Register the parts in Weldall.** First create the [configuration repository](../../docs/weldall-config.md). `./run.sh config DIR` writes `registry.yml` and `model-app.yml` into `DIR`, for example `weldall/stack` in that repository. They declare each part as a resource with its scopes and its machine client with the public key. Do not edit them: they are overwritten on the next run. Further scopes on a resource come from `registry_scopes` and `model_app_scopes`; declare those scopes in a file of your own. In `weldall.yml`, point the client policy to the model app:
 
    ```yaml
    cli:
+     logoUrl: ""
      policy:
+       version: 1
        modelAccess:
          app: <model_app_url>
    ```

@@ -1,0 +1,12 @@
+# What every Weldall client does by default. All fields:
+# https://docs.weldall.ai/infrastructure-as-code/#client-policy
+cli:
+  logoUrl: "" # required; "" shows no company logo
+  policy:
+    version: 1
+    # The agent's shell and file tools stay inside the chat's project folder.
+    # Where a computer does not support this, such as Windows 10, the shell is off.
+    sandbox: true
+    # With the model app:
+    # modelAccess:
+    #   app: https://models.example.com
