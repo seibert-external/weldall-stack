@@ -4,9 +4,9 @@ cli:
   logoUrl: "" # required; "" shows no company logo
   policy:
     version: 1
-    # The agent's shell and file tools stay inside the chat's project folder.
-    # Where a computer does not support this, such as Windows 10, the shell is off.
-    sandbox: true
+    # Keeps the agent's shell and file tools inside the chat's project folder. Where a
+    # computer does not support this, such as Linux or Windows 10, the shell is off.
+    # sandbox: true
     # With the model app:
     # modelAccess:
     #   app: https://models.example.com

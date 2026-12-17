@@ -7,12 +7,12 @@ The CLI runs on a computer, not on the server, and signs in with a key instead o
 ## For a coding agent
 
 - The key can change everything below, including who is an administrator. Never print `private.jwk` or copy it into the repository or the chat.
-- Run `./iac.sh plan`, show the person the result, and run `./iac.sh up --yes` only after their approval. Without a terminal, `up` needs `--yes`.
+- The plan names only the objects, not what changes in them. Before every `up`, show the person the plan together with the changes in the YAML (`git diff`, new files in full), and say in plain words who becomes an administrator (`weldall:administer`) and what changes in the client policy. Run `./iac.sh up --yes` only after their approval. Without a terminal, `up` needs `--yes`.
 - Removing something from the YAML deletes it in Weldall. Say so when a plan contains `delete`.
 
 ## 1. Key for the CLI
 
-On your computer, with Node.js, in a folder outside any repository. `example` is the name of the configuration repository from step 2:
+On your computer, with Node.js 22.15 or newer, in a folder outside any repository. `example` is the name of the configuration repository from step 2:
 
 ```sh
 mkdir -p ~/.weldall-iac/example && cd ~/.weldall-iac/example
@@ -24,7 +24,7 @@ node -e '
   writeFileSync("public.jwk", JSON.stringify(publicKey.export({ format: "jwk" })));'
 ```
 
-**Person, as Weldall administrator:** under **Administration > Machine clients > Register machine**, enter the client ID `iac`, a name, the key ID `iac-1`, the content of `public.jwk` and the scope `weldall:iac`. Store `private.jwk` in the password manager. To withdraw the access later, disable this machine client.
+**Person, as Weldall administrator:** under **Administration > Machine clients > Register machine**, enter the client ID `iac`, a name, the key ID `iac-1`, the content of `public.jwk` and the scope `weldall:iac`. Store both files in the password manager. To withdraw the access later, disable this machine client.
 
 ## 2. Repository
 
@@ -41,8 +41,9 @@ cat STACK/templates/weldall-config/client.yml >> weldall.yml
 
 `iac.sh` runs the CLI with the key from `~/.weldall-iac/<folder name>`; `WELDALL_IAC_KEYS` names another folder.
 
-- `weldall/access.yml`: the people who may sign in. Replace the example with their addresses.
+- `weldall/access.yml`: the people who may sign in. Replace the example with their addresses, in lowercase. Leave the first administrator out, who can sign in already.
 - `cli` in `weldall.yml`: the logo and the default settings of the clients. This replaces what is set under Administration; if something is set there already, carry it over first.
+  **Person:** decide whether to turn on the sandbox, which is off in the template. It keeps the agent's shell and file tools inside the chat's project folder. Where a computer does not support it, such as Linux or Windows 10, the agent then has no shell.
 
 **Person:** create an empty private repository in your git hosting and add it as `origin`.
 
@@ -58,7 +59,7 @@ On a new Weldall the plan updates `cli.default` and creates one `emailAssignment
 
 For every later change: edit the YAML, plan, approval, up, commit.
 
-**Already created by hand?** Then the plan says `already exists; import it explicitly`. Remove your declaration and import the object; the import writes its YAML to `weldall/imports/` and changes nothing in Weldall:
+**Already created by hand?** Then the plan says `already exists; import it explicitly`. Remove your declaration, including a section or file that is empty afterwards, and import the object; the import writes its YAML to `weldall/imports/` and changes nothing in Weldall:
 
 ```sh
 ./iac.sh import emailAssignment alice@example.com --as emailAssignment.alice
@@ -76,4 +77,4 @@ After the first connector works:
 
 ## Tested
 
-Locally, with Weldall 0.22.1 and CLI 0.34.0: the key, the repository, plan, up, a second plan without changes, the Microsoft 365 connector as YAML up to the step before its secret, and the import of an existing connector and person. The machine client was entered in the database instead of the browser. Not tested yet: a secret entered in the browser followed by `enabled: true`, groups, skills and a client with these settings.
+Locally, with Weldall 0.22.1 and CLI 0.34.0: the key, the repository, plan, up, a second plan without changes, the Microsoft 365 connector as YAML up to the step before its secret, and the import of an existing connector and person. Registering the machine client and entering a connector secret in the browser, followed by `enabled: true`, worked too, with placeholder values. Not tested yet: a real Microsoft login, groups, skills and a client with these settings.
