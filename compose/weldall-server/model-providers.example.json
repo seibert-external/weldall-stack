@@ -1,0 +1,17 @@
+[
+  {
+    "id": "seibertgpt",
+    "type": "openai",
+    "displayName": "SeibertGPT",
+    "baseUrl": "https://api.seibert.ai/v1",
+    "models": [
+      {
+        "id": "deepseek-v41-flash",
+        "displayName": "DeepSeek V4.1 Flash",
+        "supportsVision": false,
+        "contextLimit": 128000,
+        "maxOutputTokens": 32768
+      }
+    ]
+  }
+]

@@ -1,6 +1,6 @@
 # Weldall on one server
 
-Runs the Weldall server on one Linux server, for example a virtual machine at Hetzner: Docker Compose with Weldall, PostgreSQL and Caddy, which obtains the HTTPS certificate. Registry and model app are not part of it yet; for those use [`terraform/weldall-stack`](../../terraform/weldall-stack/README.md) on Google Cloud.
+Runs the Weldall server on one Linux server, for example a virtual machine at Hetzner: Docker Compose with Weldall, PostgreSQL and Caddy, which obtains the HTTPS certificate. The [model app](../../docs/model-app-one-server.md) can be added later. The registry is not part of it yet; for that use [`terraform/weldall-stack`](../../terraform/weldall-stack/README.md) on Google Cloud.
 
 You operate the server yourself: operating system updates, backups and monitoring.
 
@@ -10,7 +10,7 @@ Work through the steps in order and check each one before the next. Ask the pers
 
 - Never print `.env` or read it into the chat. `cut -d= -f1 .env` shows the names only. `docker compose config` and `docker inspect` print the values too; `docker compose config --quiet` only validates.
 - The person types client secrets and the setup token directly into the browser. Never ask for them in the chat.
-- Never change or delete `.env` after Weldall has started, except `WELDALL_IMAGE` for an upgrade. Never run `docker compose down -v`, which deletes the database, and never delete this folder: it holds `.env` and the dumps.
+- Never change or delete `.env` after Weldall has started, except the image lines for an upgrade. Never run `docker compose down -v`, which deletes the database, and never delete this folder: it holds `.env` and the dumps.
 
 ## 1. Server and DNS (Person)
 
@@ -55,11 +55,15 @@ echo '15 2 * * * root /opt/weldall-stack/compose/weldall-server/backup.sh' > /et
 ./backup.sh
 ```
 
-`backup.sh` writes a dump to `backups/` and deletes dumps older than 14 days. The dumps are on the same server; the provider's server backups are the copy elsewhere. Those also contain `.env`, so protect them like the keys. Try `./restore.sh backups/FILE.dump` once before people use Weldall.
+`backup.sh` writes one dump per database to `backups/` and deletes dumps older than 14 days. The dumps are on the same server; the provider's server backups are the copy elsewhere. Those also contain `.env`, so protect them like the keys. Try `./restore.sh backups/weldall-TIME.dump` once before people use Weldall.
 
 ## 5. Microsoft 365 or Google Workspace
 
 See [Connect Microsoft 365](../../docs/microsoft-365.md) or [Connect Google Workspace](../../docs/google-workspace.md).
+
+## 6. Models
+
+See [Model app on one server](../../docs/model-app-one-server.md).
 
 ## Upgrade and roll back
 
