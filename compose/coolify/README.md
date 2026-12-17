@@ -12,9 +12,9 @@ Know before you start:
 
 Work through the steps in order and check each one before the next. Ask the person for the steps marked **Person**.
 
-- Never print `weldall.env` or `model-app.env` or read them into the chat. `grep -v '^#' weldall.env | cut -d= -f1` shows the names only.
+- Never print `weldall.env` or `model-app.env` or read them into the chat. `grep -v '^#' weldall.env | cut -d= -f1` shows the names only. `docker inspect`, `docker compose config`, `env` in a container and Coolify's API can show the values too.
 - The person pastes the variables into Coolify and types the API key and the setup token directly into the browser. Never ask for them in the chat.
-- Never change or delete the variables after Weldall has started, except the image for an upgrade. Never delete the applications or their volumes.
+- Never change or delete the variables after Weldall has started, except the image for an upgrade. Never delete the applications or their volumes, and never run `setup.sh` again for an existing installation.
 
 ## 1. Prepare (Person)
 
@@ -35,7 +35,7 @@ cd compose/coolify
 ## 3. Create the application (Person)
 
 1. In Coolify, add a new resource from this repository with the build pack **Docker Compose** and the compose location `/compose/coolify/weldall.yaml`.
-2. Under **Environment Variables > Developer view**, replace everything with the content of `weldall.env` and save. The `# coolify:` lines make every variable literal and runtime-only. Check that in the normal view; if your Coolify version ignored the lines, set it for each variable. Nothing is built here, so no secret belongs in the build.
+2. Under **Environment Variables > Developer view**, replace everything in the box for production with the content of `weldall.env` and save. The `# coolify:` lines make every variable literal and runtime-only. Check that in the normal view; if your Coolify version ignored the lines, set it for each variable. Nothing is built here, so no secret belongs in the build.
 3. Set the domain of the service `weldall` to `https://weldall.example.com:3000`. `3000` is the port inside the container; people use the address without it.
 4. Turn **Auto deploy** off, so that a change in this repository does not restart Weldall. Leave **Connect to predefined network** off.
 5. Deploy.
@@ -56,7 +56,7 @@ Then set up the login and the first administrator as in [step 3 of the one-serve
 Add a **Scheduled Task** to the application, with the container `postgres` and the frequency `15 2 * * *`:
 
 ```sh
-umask 077; f=/backups/weldall-$(date -u +%Y%m%dT%H%M%SZ).dump; pg_dump -U weldall -d weldall -Fc -f "$f.part" && mv "$f.part" "$f" && find /backups -name "*.dump" -mtime +14 -delete
+umask 077; f=/backups/weldall-$(date -u +%Y%m%dT%H%M%SZ).dump; pg_dump -U weldall -d weldall -Fc -f "$f.part" && mv "$f.part" "$f" && find /backups -name "*.dump*" -mtime +14 -delete
 ```
 
 Run it once with **Execute now**. The dumps lie in the volume `backups` on the same server. For a copy elsewhere, add a storage backup of that volume under **Backups**, scheduled after the dump, with an S3 or SFTP storage.
@@ -66,9 +66,10 @@ To restore, open the **Terminal** of the container `postgres`. Everything writte
 ```sh
 db=weldall
 file=/backups/weldall-TIME.dump
-dropdb -U $db --if-exists ${db}_new && dropdb -U $db --if-exists ${db}_old &&
+dropdb -U $db --if-exists ${db}_new &&
 createdb -U $db ${db}_new &&
 pg_restore -U $db -d ${db}_new --exit-on-error "$file" &&
+dropdb -U $db --if-exists ${db}_old &&
 psql -U $db -d template1 -v ON_ERROR_STOP=1 \
   -c "ALTER DATABASE $db ALLOW_CONNECTIONS false" \
   -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$db'" \
@@ -76,7 +77,7 @@ psql -U $db -d template1 -v ON_ERROR_STOP=1 \
   -c "ALTER DATABASE ${db}_new RENAME TO $db"
 ```
 
-Then restart the application in Coolify. The replaced database stays as `weldall_old` until the next restore. Try this once before people use Weldall.
+Then restart the application in Coolify. The replaced database stays as `weldall_old` until the next successful restore. Try this once before people use Weldall.
 
 ## 5. Microsoft 365 or Google Workspace
 
@@ -124,7 +125,7 @@ For a provider other than SeibertGPT, change `MODEL_APP_PROVIDERS` and add its k
 3. Redeploy, then repeat the checks from step 3. This also takes over changes to the compose file.
 4. Upgrade the model app after Weldall, in the same way with `MODEL_APP_IMAGE`.
 
-To roll back, restore the dump from before the upgrade, then set the old image and redeploy. The old image alone is not enough, because the database keeps the new schema.
+To roll back, set the old image and redeploy first, then restore the dump from before the upgrade and restart. The other way round, the restart runs the new image, which upgrades the restored database again. The old image alone is not enough, because the database keeps the new schema.
 
 ## Tested
 

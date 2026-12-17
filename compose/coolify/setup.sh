@@ -18,6 +18,7 @@ case "$part" in
   *) usage ;;
 esac
 [ ! -e "$part.env" ] || { echo "$part.env exists; its keys must not change while the installation exists" >&2; exit 1; }
+[ "$part" = weldall ] || [ ! -e model-app.yml ] || { echo "model-app.yml exists; the installation already has its keys" >&2; exit 1; }
 
 manifest=$(ls ../../manifest/*.yaml | sort -V | tail -n 1)
 field() { awk -v part="$part:" -v key="$1:" '$1 == part { found = 1 } found && $1 == key { print $2; exit }' "$manifest"; }
