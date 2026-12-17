@@ -7,3 +7,7 @@ terraform/weldall/terraform.tfvars
 *.plan
 crash.log
 .DS_Store
+
+# Secrets and dumps of a Compose installation
+compose/weldall-server/.env*
+compose/weldall-server/backups/
