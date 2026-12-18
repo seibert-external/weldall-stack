@@ -49,4 +49,4 @@ Set up once by someone with rights to create projects and assign roles:
 
 ### Cost
 
-Rough estimate, not measured. A run takes about 30 to 45 minutes, most of it creating and deleting the Cloud SQL instance (`db-f1-micro`). Google Cloud: a few cents per run, plus a few cents a month for the state bucket. GitHub Actions minutes for a private repository: about 0.30 € per run. Nothing runs between tests.
+Rough estimate, not measured. A run takes about 30 to 45 minutes, most of it creating and deleting the Cloud SQL instance (`db-f1-micro`). Google Cloud: a few cents per run, plus a few cents a month for the state bucket. Nothing runs between tests.

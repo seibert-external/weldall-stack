@@ -21,7 +21,7 @@ Work through the steps in order and check each one before the next. Ask the pers
 
 ## 2. Install
 
-On the server, as `root`: install [Docker Engine with the Compose plugin](https://docs.docker.com/engine/install/), then copy this repository to `/opt/weldall-stack`. The repository is private; from a computer with access, `git archive HEAD | ssh root@SERVER 'mkdir -p /opt/weldall-stack && tar -x -C /opt/weldall-stack'` copies it without putting GitHub credentials on the server.
+On the server, as `root`: install [Docker Engine with the Compose plugin](https://docs.docker.com/engine/install/), then clone this repository to `/opt/weldall-stack`: `git clone https://github.com/seibert-external/weldall-stack.git /opt/weldall-stack`.
 
 ```sh
 cd /opt/weldall-stack/compose/weldall-server

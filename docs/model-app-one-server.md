@@ -22,8 +22,9 @@ cd /opt/weldall-stack/compose/weldall-server
 The script creates the database `model_app` with its own user, writes fresh keys to `model-app.env`, and adds the model app to `.env`. It prints no secret and runs only once. It also writes:
 
 - `model-providers.json`: the providers and models. For SeibertGPT, set `contextLimit` to the context window of your plan. `supportsVision` is `false`; turn it on only after a call with an image worked. The fields:
-  - Provider: `id` (lower case, also part of the key's variable name), `type` (`openai` for any OpenAI-compatible endpoint), `displayName`, `baseUrl` (the URL an OpenAI client takes, with the version path, https, no trailing slash) and `models`.
+  - Provider: `id` (1 to 32 lower-case letters, digits or `-`, starting with a letter; also part of the key's variable name), `type` (`openai` for any OpenAI-compatible endpoint), optionally `displayName`, `baseUrl` (the URL an OpenAI client takes, with the version path, https, no trailing slash, for example `https://<resource>.openai.azure.com/openai/v1` or `https://bedrock-mantle.<region>.api.aws/v1`) and `models`.
   - Model: `id` (the `model` value the provider expects), `displayName`, `supportsVision`, `contextLimit` (tokens) and optionally `maxOutputTokens`, the most output tokens one call may ask for, from the model card or lower. Without it the client uses its own default, often 4096.
+  - Optionally `scope` per model: then only people who also hold this scope get the model. For each such scope, create it, attach it to the model app's resource and grant it, in the configuration repository. Without the attachment the model app answers `503 weldall_refused`.
   - List only models the endpoint actually serves. Keys that expire are not supported.
 - `weldall-config/model-app.yml`: the model app's registration for Weldall, with public keys only.
 

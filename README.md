@@ -18,4 +18,4 @@ Installs Weldall and its parts, such as the registry and the model app, in a cus
 
 ## License
 
-[Functional Source License 1.1, Apache 2.0 future license](LICENSE), like the Weldall CLI and SDK: use it for anything except a competing product.
+[Functional Source License 1.1, Apache 2.0 future license](LICENSE), like the Weldall CLI and SDK: use it for anything except offering a competing commercial product or service; each version becomes Apache 2.0 two years after its release. The YAML and script in `templates/` are MIT-licensed, so a copy in your own configuration repository needs no notice beyond theirs.
