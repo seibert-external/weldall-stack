@@ -19,7 +19,7 @@ Work through the steps in order and check each one before the next. Ask the pers
 ## 1. Prepare (Person)
 
 - A DNS record for the host name, for example `weldall.example.com`, that points to the Coolify server. Clients and services store this address, so choose the final name now.
-- Read access for Coolify to this private repository: the GitHub App, or a read-only deploy key. Never put a token in the repository URL.
+- Coolify reads this repository as a public repository. If you use a private copy instead, give Coolify read access through the GitHub App or a read-only deploy key. Never put a token in the repository URL.
 
 ## 2. Generate the variables
 

@@ -15,3 +15,7 @@ Installs Weldall and its parts, such as the registry and the model app, in a cus
 | `docs/microsoft-365.md` | Connect Microsoft 365, on any installation |
 | `docs/google-workspace.md` | Connect Google Workspace, on any installation |
 | `manifest/` | One release manifest per stack version, how candidates are made and tested |
+
+## License
+
+[Functional Source License 1.1, Apache 2.0 future license](LICENSE), like the Weldall CLI and SDK: use it for anything except a competing product.
