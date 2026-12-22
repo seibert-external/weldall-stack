@@ -10,6 +10,7 @@ Installs Weldall and its parts, such as the registry and the model app, in a cus
 | `compose/weldall-server/` | Weldall on one Linux server, with steps a coding agent can follow |
 | `compose/coolify/` | Weldall and the model app on an existing Coolify |
 | `docs/model-app-one-server.md` | Add the model app to that server |
+| `docs/artifacts.md` | Add artifacts, the pages, boards and presentations people share, on any installation; from the first stack version that contains it |
 | `docs/weldall-config.md` | Keep Weldall's configuration as code, right after the first login, on any installation |
 | `templates/weldall-config/` | YAML and a script to start that configuration with |
 | `docs/microsoft-365.md` | Connect Microsoft 365, on any installation |
