@@ -3,5 +3,5 @@
 	reverse_proxy weldall:3000
 }
 
-# Parts that are switched on, see compose.model-app.yaml.
+# Parts that are switched on, see compose.model-app.yaml and compose.artifacts.yaml.
 import /etc/caddy/sites/*.caddy

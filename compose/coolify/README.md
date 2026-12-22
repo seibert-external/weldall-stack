@@ -12,7 +12,7 @@ Know before you start:
 
 Work through the steps in order and check each one before the next. Ask the person for the steps marked **Person**.
 
-- Never print `weldall.env` or `model-app.env` or read them into the chat. `grep -v '^#' weldall.env | cut -d= -f1` shows the names only. `docker inspect`, `docker compose config`, `env` in a container and Coolify's API can show the values too.
+- Never print `weldall.env`, `model-app.env` or `artifacts.env` or read them into the chat. `grep -v '^#' weldall.env | cut -d= -f1` shows the names only. `docker inspect`, `docker compose config`, `env` in a container and Coolify's API can show the values too.
 - The person pastes the variables into Coolify and types the API key and the setup token directly into the browser. Never ask for them in the chat.
 - Never change or delete the variables after Weldall has started, except the image for an upgrade. Never delete the applications or their volumes, and never run `setup.sh` again for an existing installation.
 
@@ -121,6 +121,10 @@ It gives people language models in the Weldall client through one API key, for e
 5. Add the backup task to this application too, with `model_app` in place of `weldall`. The same replacement applies to a restore.
 
 For a provider other than SeibertGPT, change `MODEL_APP_PROVIDERS` and add its key as the variable `MODEL_APP_PROVIDER_<ID>_API_KEY`, with the provider's `id` in upper case and `_` for `-`. Coolify passes it to the container without a change to the compose file.
+
+## 8. Artifacts (optional)
+
+A third application with its own database, see [Artifacts](../../docs/artifacts.md#on-coolify).
 
 ## Upgrade and roll back
 

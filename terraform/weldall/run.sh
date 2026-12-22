@@ -70,7 +70,8 @@ case "$command" in
     run terraform init -backend-config="bucket=${bucket}" -backend-config="prefix=weldall" "$@"
     ;;
   prepare)
-    plan=$(terraform output -json stack | jq .prepare)
+    stack=$(terraform output -json stack)
+    plan=$(jq '.artifacts.grant as $artifacts | .prepare | .grants += [$artifacts // empty]' <<< "$stack")
     run "$scripts/generate-secrets.sh" --project "$project"
     if [ "$(jq .registry <<< "$plan")" = true ]; then
       github=()
@@ -85,6 +86,13 @@ case "$command" in
         --pair model-app-machine-jwk model-app-machine-public-jwk \
         --key model-app-credential-key
     fi
+    if jq -e .artifacts <<< "$stack" > /dev/null; then
+      run "$stack_scripts/part-keys.sh" "$project" \
+        --pair artifacts-signing-private-jwk artifacts-signing-public-jwk \
+        --pair artifacts-machine-private-jwk artifacts-machine-public-jwk \
+        --key artifacts-view-token-secret --key artifacts-log-subject-key \
+        --key artifacts-encryption-key
+    fi
     jq -r '.grants[] | [.instance, .database, .db_user] | @tsv' <<< "$plan" |
       while IFS=$'\t' read -r grant_instance database db_user; do
         run "$scripts/grant-database.sh" --project "$project" --instance "$grant_instance" \
@@ -97,14 +105,14 @@ case "$command" in
     db_users=()
     while read -r user; do
       [ -n "$user" ] && db_users+=(--db-user "$user")
-    done < <(terraform output -json stack | jq -r '.prepare.shared_db_users[]')
+    done < <(terraform output -json stack | jq -r '.prepare.shared_db_users[], (.artifacts.shared_db_users // [])[]')
     run "$scripts/verify.sh" --project "$project" --region "$region" --instance "$instance" \
       ${issuer[@]+"${issuer[@]}"} ${db_users[@]+"${db_users[@]}"} "$@"
     ;;
   config)
     dir=${1:?Usage: ./run.sh config DIR}
     mkdir -p "$dir"
-    config=$(terraform output -json stack | jq .weldall_config)
+    config=$(terraform output -json stack | jq '.weldall_config + (.artifacts.weldall_config // {})')
     jq -r 'keys[]' <<< "$config" | while read -r name; do
       jq -r --arg name "$name" '.[$name]' <<< "$config" > "$dir/$name"
       echo "wrote $dir/$name"

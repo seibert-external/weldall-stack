@@ -1,0 +1,10 @@
+{$ARTIFACTS_DOMAIN} {
+	encode
+	reverse_proxy artifacts:8790
+}
+
+# The same container shows uploaded content here, apart from people's sessions.
+{$ARTIFACTS_RENDER_DOMAIN} {
+	encode
+	reverse_proxy artifacts:8790
+}

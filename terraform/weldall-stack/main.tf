@@ -1,9 +1,10 @@
 # Weldall with its parts on Google Cloud: the server (module ../weldall-server), the
-# registry and the model app, each with its own service account, database and secrets.
+# registry, the model app and artifacts, each with its own service account, database and
+# secrets.
 # Images come by digest from one manifest in ../../manifest.
 
 locals {
-  manifest = yamldecode(file("${path.module}/../../manifest/${var.stack_version}.yaml"))
+  manifest = yamldecode(file("${path.module}/${var.manifest_directory}/${var.stack_version}.yaml"))
 
   # Docker Hub images through the remote repository below: Cloud Run's own Docker Hub
   # mirror does not always find new tags (../weldall-server/README.md, Troubleshooting).
@@ -17,8 +18,8 @@ locals {
   }
   image_ref = { for part, image in local.images : part => "${image.repository}@${image.digest}" }
 
-  # The instance of registry and model app: Weldall's, or a second one.
-  separate   = var.separate_parts_instance && (var.registry || var.model_app)
+  # The instance of the parts' databases: Weldall's, or a second one.
+  separate   = var.separate_parts_instance && (var.registry || var.model_app || var.artifacts)
   parts_name = local.separate ? google_sql_database_instance.parts[0].name : module.server.instance_name
   parts_conn = local.separate ? google_sql_database_instance.parts[0].connection_name : module.server.instance_connection_name
 }
@@ -81,7 +82,7 @@ module "server" {
   install                = var.install
 }
 
-# Second instance for registry and model app, with the settings of Weldall's
+# Second instance for the parts, with the settings of Weldall's
 # (../weldall-server/database.tf).
 resource "google_sql_database_instance" "parts" {
   count = local.separate ? 1 : 0

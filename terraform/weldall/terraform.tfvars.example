@@ -26,7 +26,7 @@ deploy_services = false
 deploy_discovery_proxy = false
 proxy_version          = "0.1.1"
 
-# Database: one instance for everything, or a second one for registry and model app.
+# Database: one instance for everything, or a second one for the parts.
 instance_name           = "weldall-db"
 db_tier                 = "db-custom-1-3840" # db-f1-micro only for tests
 separate_parts_instance = false
@@ -96,6 +96,19 @@ model_providers = [
 # model_app_scopes             = ["model-app:premium"]
 # model_app_daily_token_limit  = 2000000
 # model_app_daily_token_limits = { "model-app:heavy" = 20000000 }
+
+# Artifacts: pages, boards and presentations that people publish and share. Needs a stack
+# version that contains it. Steps: ../../docs/artifacts.md.
+artifacts = false
+# artifacts_deploy_services = false # true after ./run.sh prepare
+# artifacts_oidc = {
+#   issuer                = "https://login.microsoftonline.com/<tenant-id>/v2.0"
+#   client_id             = "<client-id of the login app>"
+#   allowed_email_domains = ["your-company.com"]
+# }
+# artifacts_default_locale = "en" # or "de"
+# artifacts_time_zone      = "Europe/London" # without it Europe/Berlin
+# artifacts_retention_days = 90
 
 # Runtime. Weldall runs as exactly one instance; 1 keeps it running. The model app scales
 # up to model_app_max_instances (above 1 with model app 0.2.0 or newer).

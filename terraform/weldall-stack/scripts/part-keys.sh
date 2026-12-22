@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Generates keys of a part (registry, model app) and pipes them into Secret Manager.
+# Generates keys of a part (registry, model app, artifacts) and pipes them into Secret Manager.
 # Nothing is printed or written to disk. A key that already has a version is kept.
 #
 # Usage: part-keys.sh PROJECT_ID [--pair PRIVATE_SECRET PUBLIC_SECRET]... [--key SECRET]...

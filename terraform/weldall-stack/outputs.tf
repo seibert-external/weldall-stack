@@ -14,6 +14,13 @@ data "google_secret_manager_secret_version" "model_app_machine_public" {
   secret  = google_secret_manager_secret.model_app["WELDALL_MACHINE_PUBLIC_JWK"].secret_id
 }
 
+data "google_secret_manager_secret_version" "artifacts_machine_public" {
+  count = local.artifacts_deployed ? 1 : 0
+
+  project = var.project
+  secret  = google_secret_manager_secret.artifacts["WELDALL_MACHINE_PUBLIC_JWK"].secret_id
+}
+
 output "issuer_url" {
   description = "Weldall's URL."
   value       = module.server.issuer_url
@@ -27,6 +34,22 @@ output "registry_url" {
 output "model_app_url" {
   description = "The model app's URL, or null without it. Weldall's client policy points to it: cli.policy.modelAccess.app in weldall.yml."
   value       = var.model_app ? local.model_app_url : null
+}
+
+# All of artifacts in one output, and none of it in the outputs below: their types stay the
+# same for environments without artifacts, whose plan therefore stays empty.
+output "artifacts" {
+  description = "Null without artifacts. Its URLs (the login app's redirect URI is url with /auth/callback), artifacts.yml for Weldall, and what run.sh needs."
+  value = var.artifacts ? {
+    url        = local.artifacts_url
+    render_url = local.artifacts_render_url
+    weldall_config = { for key in data.google_secret_manager_secret_version.artifacts_machine_public : "artifacts.yml" => templatefile("${path.module}/templates/artifacts.yml.tftpl", {
+      url = local.artifacts_url
+      jwk = nonsensitive(jsondecode(key.secret_data))
+    }) }
+    grant           = { instance = local.parts_name, database = "artifacts", db_user = google_sql_user.artifacts["main"].name }
+    shared_db_users = local.separate ? [] : [for user in google_sql_user.artifacts : user.name]
+  } : null
 }
 
 output "weldall_config" {

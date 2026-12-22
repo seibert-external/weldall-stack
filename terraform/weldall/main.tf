@@ -1,5 +1,5 @@
-# One Weldall environment on Google Cloud: Weldall, registry and model app, built with
-# the module in ../weldall-stack. Descriptions of the values are in its variables.tf.
+# One Weldall environment on Google Cloud: Weldall, registry, model app and artifacts,
+# built with the module in ../weldall-stack. Descriptions of the values are in its variables.tf.
 #
 # All values come from terraform.tfvars (copy terraform.tfvars.example). The state bucket
 # is passed at init time by ./run.sh init, so nothing in this file is specific to one
@@ -47,6 +47,12 @@ module "stack" {
   model_app_min_instances      = var.model_app_min_instances
   model_app_max_instances      = var.model_app_max_instances
   model_app_concurrency        = var.model_app_concurrency
+  artifacts                    = var.artifacts
+  artifacts_deploy_services    = var.artifacts_deploy_services
+  artifacts_oidc               = var.artifacts_oidc
+  artifacts_default_locale     = var.artifacts_default_locale
+  artifacts_time_zone          = var.artifacts_time_zone
+  artifacts_retention_days     = var.artifacts_retention_days
 }
 
 variable "project" { type = string }
@@ -161,7 +167,37 @@ variable "model_app_concurrency" {
   type    = number
   default = 250
 }
+variable "artifacts" {
+  type    = bool
+  default = false
+}
+variable "artifacts_deploy_services" {
+  type    = bool
+  default = false
+}
+variable "artifacts_oidc" {
+  type = object({
+    issuer                = string
+    client_id             = string
+    allowed_email_domains = optional(list(string), [])
+    display_name          = optional(string)
+  })
+  default = null
+}
+variable "artifacts_default_locale" {
+  type    = string
+  default = "en"
+}
+variable "artifacts_time_zone" {
+  type    = string
+  default = null
+}
+variable "artifacts_retention_days" {
+  type    = number
+  default = null
+}
 
 output "stack" {
-  value = module.stack
+  # Without artifacts, its output is left out: turning nothing on changes nothing.
+  value = { for name, value in module.stack : name => value if name != "artifacts" || var.artifacts }
 }

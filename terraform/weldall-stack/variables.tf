@@ -19,14 +19,20 @@ variable "stack_version" {
   }
 }
 
+variable "manifest_directory" {
+  description = "Directory of the manifests, relative to this module. Only the module's tests change it."
+  type        = string
+  default     = "../../manifest"
+}
+
 variable "digest_overrides" {
-  description = "Digests that replace the manifest's, by part (weldall, registry, model-app), for a fix that is not in a stack version yet. The manifest then no longer describes what runs."
+  description = "Digests that replace the manifest's, by part (weldall, registry, model-app, artifacts), for a fix that is not in a stack version yet. The manifest then no longer describes what runs."
   type        = map(string)
   default     = {}
 
   validation {
-    condition     = alltrue([for part, digest in var.digest_overrides : contains(["weldall", "registry", "model-app"], part) && can(regex("^sha256:[0-9a-f]{64}$", digest))])
-    error_message = "digest_overrides takes the keys weldall, registry and model-app, each with sha256: and 64 hex digits."
+    condition     = alltrue([for part, digest in var.digest_overrides : contains(["weldall", "registry", "model-app", "artifacts"], part) && can(regex("^sha256:[0-9a-f]{64}$", digest))])
+    error_message = "digest_overrides takes the keys weldall, registry, model-app and artifacts, each with sha256: and 64 hex digits."
   }
 }
 
@@ -113,8 +119,8 @@ variable "db_tier" {
 
 variable "separate_parts_instance" {
   description = <<-EOT
-    false: registry and model app get their databases on Weldall's instance. true: they share
-    a second instance, INSTANCE_NAME-parts, so restoring Weldall's backup does not reset them.
+    false: the parts get their databases on Weldall's instance. true: they share a second
+    instance, INSTANCE_NAME-parts, so restoring Weldall's backup does not reset them.
     The second instance costs as much as the first (about 56 EUR a month for db-custom-1-3840).
   EOT
   type        = bool
@@ -240,5 +246,88 @@ variable "model_app_concurrency" {
   validation {
     condition     = var.model_app_concurrency >= 1 && var.model_app_concurrency <= 1000 && floor(var.model_app_concurrency) == var.model_app_concurrency
     error_message = "model_app_concurrency must be a whole number from 1 to 1000."
+  }
+}
+
+# --- Artifacts ---
+
+variable "artifacts" {
+  description = "Deploy artifacts. Needs artifacts_oidc and a stack version that contains artifacts. See ../../docs/artifacts.md."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.artifacts || contains(keys(local.manifest.images), "artifacts")
+    error_message = "Stack version ${var.stack_version} does not contain artifacts. Choose a stack_version whose manifest lists it under images, or set artifacts = false."
+  }
+
+  validation {
+    condition     = !var.artifacts || tonumber(split(".", local.manifest.images.weldall.version)[0]) > 0 || tonumber(split(".", local.manifest.images.weldall.version)[1]) >= 28
+    error_message = "Artifacts needs Weldall 0.28.0 or newer; stack version ${var.stack_version} has ${local.manifest.images.weldall.version}."
+  }
+}
+
+variable "artifacts_deploy_services" {
+  description = "Stage switch of artifacts, also in an environment that already runs. false: its secrets and database only. true after run.sh prepare and the client secret."
+  type        = bool
+  default     = false
+}
+
+variable "artifacts_oidc" {
+  description = <<-EOT
+    Login app for the browser at the identity provider Weldall signs people in with. issuer:
+    https://login.microsoftonline.com/<tenant-id>/v2.0 (tenant ID in lowercase),
+    https://accounts.google.com or another OpenID Connect issuer. display_name: text on the
+    login button. The client secret goes into the secret artifacts-oidc-client-secret by hand.
+  EOT
+  type = object({
+    issuer                = string
+    client_id             = string
+    allowed_email_domains = optional(list(string), [])
+    display_name          = optional(string)
+  })
+  default = null
+
+  validation {
+    condition     = !var.artifacts || var.artifacts_oidc != null
+    error_message = "Artifacts needs artifacts_oidc, the login app at your identity provider."
+  }
+
+  validation {
+    condition     = var.artifacts_oidc == null ? true : can(regex(startswith(var.artifacts_oidc.issuer, "https://login.microsoftonline.com") ? "^https://login\\.microsoftonline\\.com/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/v2\\.0$" : "^https://", var.artifacts_oidc.issuer))
+    error_message = "The issuer in artifacts_oidc must start with https://; for Microsoft it is https://login.microsoftonline.com/<tenant-id>/v2.0 with the tenant ID in lowercase."
+  }
+
+  validation {
+    condition     = try(var.artifacts_oidc.issuer != "https://accounts.google.com" || length(var.artifacts_oidc.allowed_email_domains) > 0, true)
+    error_message = "With Google as issuer, artifacts_oidc needs allowed_email_domains."
+  }
+}
+
+variable "artifacts_default_locale" {
+  description = "Language of the interface when a browser asks for none that artifacts has: en or de."
+  type        = string
+  default     = "en"
+
+  validation {
+    condition     = contains(["en", "de"], var.artifacts_default_locale)
+    error_message = "artifacts_default_locale must be en or de."
+  }
+}
+
+variable "artifacts_time_zone" {
+  description = "Time zone of the dates artifacts shows, such as Europe/London. Null: its default, Europe/Berlin."
+  type        = string
+  default     = null
+}
+
+variable "artifacts_retention_days" {
+  description = "Days after which artifacts deletes content nobody has touched. Null: its default, 90."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.artifacts_retention_days == null ? true : var.artifacts_retention_days >= 1 && floor(var.artifacts_retention_days) == var.artifacts_retention_days
+    error_message = "artifacts_retention_days must be a whole number of at least 1, or null."
   }
 }

@@ -39,7 +39,9 @@ requires_weldall() {
 newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$2" ]; }
 
 weldall=$(yq .images.weldall.version "$new")
-for part in weldall registry model-app; do
+for part in weldall registry model-app artifacts; do
+  # A new part enters a manifest by hand (manifest/README.md, "Add a part").
+  [ "$(PART=$part yq '.images | has(strenv(PART))' "$new")" = true ] || continue
   repo=$(yq ".images.\"$part\".image" "$new")
   repo=${repo#docker.io/seibertgroup/}
   current=$(yq ".images.\"$part\".version" "$new")
