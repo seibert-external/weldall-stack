@@ -16,7 +16,7 @@ upgrade-notes: [...]   # optional, what to know before upgrading to this version
 
 Each part migrates its own database when it starts, so upgrade one part at a time in `upgrade-order` and check it before the next. Weldall goes first, because a part may need the Weldall version of its manifest. For a rollback go in reverse order; per part, the old image goes out before the backup is restored (see Rollback in `terraform/weldall-server/README.md`). `upgrade-notes`, when present, says what is special about the upgrade to this stack version, for example a part that cannot go back to its earlier image. They are added by hand to a candidate and not carried into the next one. You can replace a digest with a newer patch release of the same part when you need a fix before the next stack version; the manifest then no longer describes what you run.
 
-`terraform/weldall-stack` deploys the images of one manifest by digest within one apply, Weldall first, then registry, then model app: a part's new revision goes out only after the one before it is ready. To check what runs, compare the running digest with the manifest:
+`terraform/weldall-stack` deploys the images of one manifest by digest within one apply, Weldall first, then registry, model app and artifacts: a part's new revision goes out only after the one before it is ready. To check what runs, compare the running digest with the manifest:
 
 ```sh
 revision=$(gcloud run services describe weldall --project PROJECT --region REGION --format='value(status.latestReadyRevisionName)')
@@ -26,13 +26,26 @@ gcloud run revisions describe "$revision" --project PROJECT --region REGION --fo
 
 ## Candidates
 
-`.github/workflows/candidate.yml` runs daily. When Docker Hub has a newer `X.Y.Z` tag of an image, or npm a newer `@weldall/cli`, it writes the next manifest with `.github/scripts/candidate.sh` and opens a pull request. A part whose image has the label `ai.weldall.requires-weldall` (reverse DNS of weldall.ai) with an `X.Y.Z` version newer than the candidate's Weldall stays at its current version. None of the images carries this label yet. `client-minimum` is changed by hand, because client releases are not on Docker Hub.
+`.github/workflows/candidate.yml` runs daily. When Docker Hub has a newer `X.Y.Z` tag of an image, or npm a newer `@weldall/cli`, it writes the next manifest with `.github/scripts/candidate.sh` and opens a pull request. A part whose image has the label `ai.weldall.requires-weldall` (reverse DNS of weldall.ai) with an `X.Y.Z` version newer than the candidate's Weldall stays at its current version. The image of artifacts will carry this label; the others do not yet. `client-minimum` is changed by hand, because client releases are not on Docker Hub.
 
 A candidate is merged after the candidate test passed for it. CLI and client in a candidate are checked by hand, because the test does not run them (see below).
 
+## Add a part
+
+A new part enters a manifest by hand, once; after that, the daily candidate keeps it current. No manifest contains artifacts yet. Once its image is on Docker Hub, add this to a candidate whose Weldall is 0.28.0 or newer, with the digest from `curl -fsS https://hub.docker.com/v2/namespaces/seibertgroup/repositories/weldall-artifacts/tags/X.Y.Z | jq -r .digest`, and run the candidate test:
+
+```yaml
+images:
+  artifacts:
+    image: docker.io/seibertgroup/weldall-artifacts
+    version: X.Y.Z
+    digest: sha256:...
+upgrade-order: [weldall, registry, model-app, artifacts]
+```
+
 ## Candidate test
 
-`.github/workflows/test-candidate.yml`, started by hand with the manifest's path, on the candidate's branch. In a dedicated Google Cloud project it builds Weldall, registry and model app with `terraform/weldall` from scratch (stage 1, `run.sh prepare`, stage 2), runs `run.sh verify` and the parts' health checks, checks that every running revision has the manifest's digest, and destroys everything again, also after a failure. Not tested yet: login, `weldall plan` with the generated configuration, model calls and the CLI, because they need an installed Weldall with an administrator.
+`.github/workflows/test-candidate.yml`, started by hand with the manifest's path, on the candidate's branch. In a dedicated Google Cloud project it builds the parts of the manifest with `terraform/weldall` from scratch (stage 1, `run.sh prepare`, stage 2), runs `run.sh verify` and the parts' health checks, checks that every running revision has the manifest's digest, and destroys everything again, also after a failure. Not tested yet: login, `weldall plan` with the generated configuration, model calls and the CLI, because they need an installed Weldall with an administrator.
 
 If the tear-down fails, the state stays in the bucket under `candidate/<run id>-<attempt>`: run `terraform init` with that prefix and `terraform destroy` from `terraform/weldall`.
 

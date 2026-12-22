@@ -1,0 +1,20 @@
+# Only for stack.tftest.hcl: a manifest with artifacts. The digests belong to no image.
+stack: 2000.1.1
+images:
+  weldall:
+    image: docker.io/seibertgroup/weldall
+    version: 0.28.0
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000001
+  registry:
+    image: docker.io/seibertgroup/weldall-registry
+    version: 0.2.0
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000002
+  model-app:
+    image: docker.io/seibertgroup/weldall-model-app
+    version: 0.2.0
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000003
+  artifacts:
+    image: docker.io/seibertgroup/weldall-artifacts
+    version: 0.1.0
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000004
+upgrade-order: [weldall, registry, model-app, artifacts]
