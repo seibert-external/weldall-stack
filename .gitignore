@@ -12,9 +12,12 @@ crash.log
 compose/weldall-server/.env*
 compose/weldall-server/backups/
 compose/weldall-server/.model-app.*
+compose/weldall-server/.artifacts.*
 compose/weldall-server/model-app.env
+compose/weldall-server/artifacts.env
 compose/weldall-server/model-providers.json
 compose/weldall-server/weldall-config/
 compose/coolify/*.env
 compose/coolify/model-app.yml
+compose/coolify/artifacts.yml
 compose/coolify/.setup.*

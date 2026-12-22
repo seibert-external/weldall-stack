@@ -68,6 +68,10 @@ See [Connect Microsoft 365](../../docs/microsoft-365.md) or [Connect Google Work
 
 See [Model app on one server](../../docs/model-app-one-server.md).
 
+## 8. Artifacts
+
+See [Artifacts](../../docs/artifacts.md).
+
 ## Upgrade and roll back
 
 1. Run `./backup.sh` and note the file. Keep the old value of `WELDALL_IMAGE`.

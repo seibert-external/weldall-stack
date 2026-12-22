@@ -37,10 +37,14 @@ sed '1,/^---$/d' "$tmp/out" > weldall-config/model-app.yml
   sed '/^---$/,$d' "$tmp/out"
   echo "MODEL_APP_DATABASE_URL=postgresql://model_app:$password@postgres:5432/model_app"
 } > "$tmp/env"
+# Keeps artifacts, if it is switched on.
+files=$(sed -n 's/^COMPOSE_FILE=//p' .env | tail -n 1)
 {
-  echo "COMPOSE_FILE=compose.yaml:compose.model-app.yaml"
+  sed '/^COMPOSE_FILE=/d' .env
+  echo "COMPOSE_FILE=${files:-compose.yaml}:compose.model-app.yaml"
   echo "MODEL_APP_DOMAIN=$domain"
   echo "MODEL_APP_IMAGE=$image"
-} >> .env
+} > "$tmp/dotenv"
 mv "$tmp/env" model-app.env
+mv "$tmp/dotenv" .env
 echo "Prepared https://$domain with $image"

@@ -1,0 +1,39 @@
+# Adds artifacts to compose.yaml. setup-artifacts.sh turns it on through COMPOSE_FILE in .env.
+# Steps: ../../docs/artifacts.md.
+services:
+  caddy:
+    environment:
+      ARTIFACTS_DOMAIN: ${ARTIFACTS_DOMAIN:?Run setup-artifacts.sh}
+      ARTIFACTS_RENDER_DOMAIN: ${ARTIFACTS_RENDER_DOMAIN:?Run setup-artifacts.sh}
+    volumes:
+      - ./artifacts.caddy:/etc/caddy/sites/artifacts.caddy:ro
+    networks:
+      default:
+        # Artifacts and Weldall reach each other through Caddy without leaving the server.
+        aliases:
+          - ${WELDALL_DOMAIN:?Run setup.sh}
+          - ${ARTIFACTS_DOMAIN:?Run setup-artifacts.sh}
+
+  # Exactly one container: live connections and rate limits are kept in process memory.
+  artifacts:
+    image: ${ARTIFACTS_IMAGE:?Run setup-artifacts.sh}
+    platform: linux/amd64
+    restart: unless-stopped
+    # Its own secrets only, so that it never sees Weldall's keys.
+    env_file: artifacts.env
+    environment:
+      ARTIFACTS_PUBLIC_ORIGIN: https://${ARTIFACTS_DOMAIN:?Run setup-artifacts.sh}
+      ARTIFACTS_RENDER_ORIGIN: https://${ARTIFACTS_RENDER_DOMAIN:?Run setup-artifacts.sh}
+      ARTIFACTS_DOWNSTREAM_CLIENT_ID: weldall-cli-at-artifacts
+      ARTIFACTS_SIGNING_KID: artifacts-signing-1
+      # Weldall decides who may share widely in the browser too, not only for agents.
+      ARTIFACTS_GOVERNANCE: scopes
+      # Caddy's address in the Docker network, whichever it gets. Artifacts limits requests by
+      # the client Caddy names. No port is published, so nobody else can name one.
+      ARTIFACTS_TRUSTED_PROXY_ADDRESSES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      WELDALL_ISSUER: https://${WELDALL_DOMAIN:?Run setup.sh}
+      WELDALL_MACHINE_CLIENT_ID: artifacts-machine
+      WELDALL_MACHINE_KID: artifacts-machine-1
+    depends_on:
+      postgres:
+        condition: service_healthy
